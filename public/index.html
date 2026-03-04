@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tauro Web - Sistema Administrativo</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🐂 Tauro Web</h1>
+            <p class="subtitle">Sistema Web Administrativo – Consulta y Pagos</p>
+        </header>
+        
+        <main>
+            <div class="card">
+                <h2>Bienvenido</h2>
+                <p>Esta es una página de prueba del sistema Tauro Web.</p>
+                <p>El servidor backend está funcionando correctamente.</p>
+            </div>
+
+            <div class="card">
+                <h3>Estado del Sistema</h3>
+                <button onclick="checkHealth()" class="btn">Verificar Estado del Servidor</button>
+                <div id="status" class="status-box"></div>
+            </div>
+
+            <div class="card">
+                <h3>Acerca del Proyecto</h3>
+                <ul>
+                    <li><strong>Frontend:</strong> HTML, CSS, JavaScript</li>
+                    <li><strong>Backend:</strong> Node.js + Express</li>
+                    <li><strong>Base de Datos:</strong> SQL Server</li>
+                </ul>
+            </div>
+        </main>
+
+        <footer>
+            <p>&copy; 2026 Tauro Web - Sistema Administrativo</p>
+        </footer>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
