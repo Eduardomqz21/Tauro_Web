@@ -1,16 +1,16 @@
 # Tauro_Web
 Sistema Web Administrativo – Consulta y Pagos
 
-## 📋 Estructura del Proyecto
+##  Estructura del Proyecto
 
 ```
 Tauro_Web/
-├── public/                # 🎨 FRONTEND (Archivos estáticos)
+├── public/                # FRONTEND (Archivos estáticos)
 │   ├── index.html        # Página principal
 │   ├── styles.css        # Estilos CSS
 │   └── app.js            # JavaScript del cliente
 │
-├── src/                  # ⚙️ BACKEND (API REST)
+├── src/                  #  BACKEND (API REST)
 │   ├── config/           # Configuración
 │   │   └── database.js   # Configuración de BD
 │   ├── controllers/      # Lógica de negocio
@@ -20,13 +20,13 @@ Tauro_Web/
 │       ├── db.routes.js
 │       └── health.routes.js
 │
-├── server.js             # 🚀 Servidor principal
+├── server.js             #  Servidor principal
 ├── package.json          # Dependencias
 ├── .env                  # Variables de entorno
 └── .env.example          # Ejemplo de configuración
 ```
 
-## 🚀 Inicio Rápido
+## Inicio Rápido
 
 ### 1. Instalar Dependencias
 ```bash
@@ -53,7 +53,7 @@ npm run dev        # Modo desarrollo con nodemon
 ### 4. Abrir en el Navegador
 Accede a: **http://localhost:3000**
 
-## 🔧 Tecnologías
+##  Tecnologías
 
 ### Frontend
 - **HTML5** - Estructura
@@ -67,12 +67,12 @@ Accede a: **http://localhost:3000**
 - **CORS** - Cross-Origin Resource Sharing
 - **dotenv** - Gestión de variables de entorno
 
-## 📡 API Endpoints
+##  API Endpoints
 
 - `GET /health` - Verifica el estado del servidor
 - `GET /db-health` - Verifica la conexión a la base de datos
 
-## 🎯 Características Actuales
+##  Características Actuales
 
 ✅ Servidor backend funcional  
 ✅ Página web de prueba con diseño moderno  
@@ -80,7 +80,7 @@ Accede a: **http://localhost:3000**
 ✅ Conexión a SQL Server  
 ✅ API REST lista para expandir  
 
-## 📝 Próximos Pasos
+##  Próximos Pasos
 
 - [ ] Agregar sistema de autenticación
 - [ ] Crear módulos de consulta
