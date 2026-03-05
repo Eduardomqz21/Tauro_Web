@@ -1,31 +1,51 @@
-// Función para verificar el estado del servidor
-async function checkHealth() {
-    const statusBox = document.getElementById('status');
-    statusBox.textContent = 'Verificando...';
-    statusBox.className = 'status-box';
-    
-    try {
-        const response = await fetch('/health');
-        const data = await response.json();
-        
-        statusBox.className = 'status-box success';
-        statusBox.innerHTML = `
-            <strong>✅ Servidor Activo</strong><br>
-            Estado: ${data.status}<br>
-            Timestamp: ${new Date(data.timestamp).toLocaleString('es-MX')}
-        `;
-    } catch (error) {
-        statusBox.className = 'status-box error';
-        statusBox.innerHTML = `
-            <strong>❌ Error</strong><br>
-            No se pudo conectar al servidor.<br>
-            ${error.message}
-        `;
-    }
-}
+// Seleccionamos el formulario
+const form = document.querySelector('.login-form');
 
-// Verificar estado al cargar la página
-window.addEventListener('DOMContentLoaded', () => {
-    console.log('Página cargada correctamente');
-    console.log('Backend: http://localhost:3000');
+// Escuchamos el evento de envío
+form.addEventListener('submit', async (event) => {
+    event.preventDefault(); // Evita recargar la página
+
+    // Capturamos valores
+    const email = document.getElementById('email').value.trim();
+    const password = document.getElementById('password').value.trim();
+
+    // Debug en frontend
+    console.log("Datos capturados en frontend:", email, password);
+
+    // Validaciones básicas
+    if (!email || !password) {
+        alert('Por favor ingresa tu correo y contraseña.');
+        return;
+    }
+
+    // Validación de formato de correo
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(email)) {
+        alert('El formato del correo no es válido.');
+        return;
+    }
+
+    try {
+        // Enviar datos al backend
+        const response = await fetch('/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email, password })
+        });
+
+        // Procesar respuesta
+        const data = await response.json();
+        console.log("Respuesta del backend:", data);
+
+        if (response.ok) {
+            alert('Bienvenido Administrador');
+            // Redirigir a dashboard
+            window.location.href = '/dashboard';
+        } else {
+            alert(data.message || 'Credenciales incorrectas');
+        }
+    } catch (error) {
+        console.error('Error en la petición:', error);
+        alert('No se pudo conectar con el servidor.');
+    }
 });

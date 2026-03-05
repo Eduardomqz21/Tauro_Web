@@ -1,26 +1,61 @@
 require('dotenv').config();
 const express = require('express');
-const cors = require('cors');
+const sql = require('mssql');
 const path = require('path');
-const healthRoutes = require('./src/routes/health.routes');
-const dbRoutes = require('./src/routes/db.routes');
 
 const app = express();
-const PORT = process.env.PORT || 3000;
-
-app.use(cors());
 app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+console.log(process.env.DB_SERVER);
 
-// Servir archivos estáticos desde la carpeta public (Frontend)
+
+// Configuración de conexión a SQL Server usando .env
+const dbConfig = {
+    user: process.env.DB_USER,
+    password: process.env.DB_PASSWORD,
+    server: process.env.DB_SERVER,
+    database: process.env.DB_DATABASE,
+    port: parseInt(process.env.DB_PORT),
+    options: {
+        encrypt: false,
+        trustServerCertificate: true
+    }
+};
+
+// Servir archivos estáticos desde la carpeta public
 app.use(express.static(path.join(__dirname, 'public')));
 
-// Rutas de API (Backend)
-app.use('/', healthRoutes);
-app.use('/', dbRoutes);
-
-app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
+// Ruta raíz que devuelve index.html
+app.get('/', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
-module.exports = app;
+// Ruta de login
+app.post('/login', async (req, res) => {
+    const { email, password } = req.body;
+    console.log("Backend recibió:", email, password);
+
+    try {
+        await sql.connect(dbConfig);
+        const result = await sql.query`
+            SELECT * FROM dbo.Administradores 
+            WHERE correo_electronico = ${email} AND contrasenia = ${password}
+        `;
+
+        console.log("Resultado de consulta:", result.recordset);
+
+        if (result.recordset.length === 0) {
+            return res.status(401).json({ message: 'Credenciales incorrectas' });
+        }
+
+        const usuario = result.recordset[0];
+        if (usuario.rol === 'Administrador') {
+            res.json({ message: 'Login exitoso', usuario });
+        } else {
+            res.status(403).json({ message: 'Acceso denegado: no eres Administrador' });
+        }
+    } catch (error) {
+        console.error("Error en backend:", error);
+        res.status(500).json({ message: 'Error en el servidor' });
+    }
+});
+
