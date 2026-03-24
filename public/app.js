@@ -1,51 +1,54 @@
-// Seleccionamos el formulario
-const form = document.querySelector('.login-form');
+// app.js - Tauro_Web
+async function cmdAceptar_Click() {
+    // 1. Capturamos los elementos (Igual a los controles de VB6)
+    const txtUsuario = document.getElementById("txtUsuario");
+    const txtPassword = document.getElementById("txtPassword");
 
-// Escuchamos el evento de envío
-form.addEventListener('submit', async (event) => {
-    event.preventDefault(); // Evita recargar la página
-
-    // Capturamos valores
-    const email = document.getElementById('email').value.trim();
-    const password = document.getElementById('password').value.trim();
-
-    // Debug en frontend
-    console.log("Datos capturados en frontend:", email, password);
-
-    // Validaciones básicas
-    if (!email || !password) {
-        alert('Por favor ingresa tu correo y contraseña.');
+    // 2. Verificamos que los elementos existan para evitar el error de línea 20
+    if (!txtUsuario || !txtPassword) {
+        console.error("Error: No se encontraron los inputs en el HTML. Revisa los IDs.");
         return;
     }
 
-    // Validación de formato de correo
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
-        alert('El formato del correo no es válido.');
+    // 3. Validaciones (MsgBox de VB6)
+    if (txtUsuario.value.trim() === "") {
+        alert("Debe ingresar un nombre de usuario.");
+        txtUsuario.focus();
+        return;
+    }
+
+    if (txtPassword.value.trim() === "") {
+        alert("Debe ingresar la contraseña.");
+        txtPassword.focus();
         return;
     }
 
     try {
-        // Enviar datos al backend
+        // 4. Petición al servidor (Línea 20 aproximada)
         const response = await fetch('/login', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ email, password })
+            body: JSON.stringify({ 
+                user: txtUsuario.value, 
+                pass: txtPassword.value 
+            })
         });
 
-        // Procesar respuesta
         const data = await response.json();
-        console.log("Respuesta del backend:", data);
 
-        if (response.ok) {
-            alert('Bienvenido Administrador');
-            // Redirigir a dashboard
-            window.location.href = '/dashboard';
+        if (data.success) {
+            // Login exitoso
+            window.location.href = '/dashboard'; 
         } else {
-            alert(data.message || 'Credenciales incorrectas');
+            alert("Usuario o contraseña incorrectos.");
         }
     } catch (error) {
-        console.error('Error en la petición:', error);
-        alert('No se pudo conectar con el servidor.');
+        console.error("Error en la conexión:", error);
+        alert("Error al conectar con el servidor.");
     }
-});
+}
+
+function cmdCancelar_Click() {
+    document.getElementById("txtUsuario").value = "";
+    document.getElementById("txtPassword").value = "";
+}

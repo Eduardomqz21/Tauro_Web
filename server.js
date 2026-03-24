@@ -14,16 +14,15 @@ const dbConfig = {
     user: process.env.DB_USER,
     password: process.env.DB_PASSWORD,
     server: process.env.DB_SERVER,
-    database: process.env.DB_DATABASE,
+    database: process.env.DB_DATABASE, // Asegúrate que en el .env diga DB_DATABASE=Tauro_Web
     port: parseInt(process.env.DB_PORT) || 1433,
     options: {
-        encrypt: false, // Cambiar a true si usas Azure
+        encrypt: false, 
         trustServerCertificate: true
     }
 };
 
 // --- ARCHIVOS ESTÁTICOS ---
-// Servir archivos desde la carpeta 'public'
 app.use(express.static(path.join(__dirname, 'public')));
 
 // --- RUTAS ---
@@ -33,44 +32,45 @@ app.get('/', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
-// Ruta de login
+// Ruta de login modificada (Lógica de cls_Contribuyentes)
 app.post('/login', async (req, res) => {
-    const { email, password } = req.body;
-    console.log(`Attempting login for: ${email}`);
+    const { user, pass } = req.body;
+    console.log(`Verificando en DB a: [${user}] con clave: [${pass}]`);
 
     try {
         let pool = await sql.connect(dbConfig);
-        const result = await pool.request()
-            .input('email', sql.VarChar, email)
-            .input('password', sql.VarChar, password)
-            .query('SELECT * FROM dbo.Administradores WHERE correo_electronico = @email AND contrasenia = @password');
-
-        console.log("Resultado de consulta:", result.recordset);
-
-        if (result.recordset.length === 0) {
-            return res.status(401).json({ message: 'Credenciales incorrectas' });
-        }
-
-        const usuario = result.recordset[0];
         
-        if (usuario.rol === 'Administrador') {
-            res.json({ message: 'Login exitoso', usuario });
+        // USAMOS TRIM() para ignorar espacios en blanco al final de las celdas
+        const result = await pool.request()
+            .input('u', sql.VarChar, user)
+            .input('p', sql.VarChar, pass)
+            .query('SELECT * FROM Usuarios WHERE RTRIM(NombreUsuario) = @u AND RTRIM(Password) = @p');
+
+        if (result.recordset.length > 0) {
+            console.log(`✅ ACCESO CONCEDIDO: ${user}`);
+            res.json({ success: true });
         } else {
-            res.status(403).json({ message: 'Acceso denegado: no eres Administrador' });
+            console.log(`❌ DATOS INCORRECTOS PARA: ${user}`);
+            res.json({ success: false, message: "Usuario o clave no coinciden en DB" });
         }
-    } catch (error) {
-        console.error("Error en el servidor:", error);
-        res.status(500).json({ message: 'Error interno del servidor', error: error.message });
+    } catch (err) {
+        console.error("Error en consulta:", err.message);
+        res.status(500).json({ success: false });
     }
 });
 
+// Ruta para el Dashboard (a donde redirige el app.js si el login es exitoso)
+app.get('/dashboard', (req, res) => {
+    // Asegúrate de tener un dashboard.html o cambia el nombre al que uses
+    res.sendFile(path.join(__dirname, 'public', 'dashboard.html'));
+});
+
 // --- INICIO DEL SERVIDOR ---
-// Esta es la parte que faltaba para que el proceso se mantenga activo
 const PORT = process.env.PORT || 3000;
 
 app.listen(PORT, () => {
     console.log('==============================================');
-    console.log(`🚀 Servidor corriendo en: http://localhost:${PORT}`);
-    console.log(`📂 Directorio base: ${__dirname}`);
+    console.log(`🚀 Servidor Tauro_Web activo en: http://localhost:${PORT}`);
+    console.log(`🗄️  Conectando a DB: ${dbConfig.database}`);
     console.log('==============================================');
 });
