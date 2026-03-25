@@ -2,6 +2,7 @@ require('dotenv').config();
 const express = require('express');
 const sql = require('mssql');
 const path = require('path');
+const contribuyentesRoutes = require('./src/routes/contribuyentes.routes');
 
 const app = express();
 
@@ -31,6 +32,9 @@ app.use(express.static(path.join(__dirname, 'public')));
 app.get('/', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
+
+// API del modulo de contribuyentes
+app.use('/api/contribuyentes', contribuyentesRoutes);
 
 // Ruta de login modificada (Lógica de cls_Contribuyentes)
 app.post('/login', async (req, res) => {

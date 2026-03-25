@@ -1,0 +1,372 @@
+let currentContribuyenteId = null;
+let currentAdeudos = [];
+let currentSearchResults = [];
+let currentSelectedRow = null;
+
+function currency(value) {
+  const number = Number(value || 0);
+  return number.toLocaleString('es-MX', { style: 'currency', currency: 'MXN' });
+}
+
+function toText(value) {
+  if (value === null || value === undefined || value === '') {
+    return '-';
+  }
+  return String(value);
+}
+
+function formatDate(value) {
+  if (!value) return '-';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value);
+  return date.toLocaleString('es-MX');
+}
+
+function showMessage(elementId, message, isError = false) {
+  const el = document.getElementById(elementId);
+  if (!el) return;
+  el.textContent = message;
+  el.className = `mt-3 text-sm ${isError ? 'text-red-700' : 'text-emerald-700'}`;
+}
+
+function getContribuyenteName(row) {
+  return (
+    row.NombreCompleto ||
+    [row.Nombre, row.ApellidoPaterno, row.ApellidoMaterno].filter(Boolean).join(' ') ||
+    'Sin nombre'
+  );
+}
+
+function getTipoPersona(row) {
+  return Number(row.PersonaMoral) === 1 ? 'Empresa' : 'Persona Fisica';
+}
+
+function buildCalleNumero(row) {
+  return [row.Domicilio, row.Exterior, row.Interior].filter(Boolean).join(' ').trim() || '-';
+}
+
+function buildUbicacion(row) {
+  return [row.Ciudad, row.Municipio, row.Estado, row.Pais].filter(Boolean).join(' / ') || '-';
+}
+
+function buildReferencias(row) {
+  if (!row.Cruce1 && !row.Cruce2) return '-';
+  return `Entre ${toText(row.Cruce1)} y ${toText(row.Cruce2)}`;
+}
+
+function openModule(moduleName) {
+  const modules = {
+    busqueda: document.getElementById('modBusqueda'),
+    alta: document.getElementById('modAlta'),
+    pagos: document.getElementById('modPagos'),
+  };
+
+  const tabs = {
+    busqueda: document.getElementById('tabBusqueda'),
+    alta: document.getElementById('tabAlta'),
+    pagos: document.getElementById('tabPagos'),
+  };
+
+  Object.keys(modules).forEach((key) => {
+    if (key === moduleName) {
+      modules[key].classList.remove('hidden');
+      tabs[key].classList.remove('bg-slate-100', 'text-slate-700');
+      tabs[key].classList.add('bg-teal-700', 'text-white');
+    } else {
+      modules[key].classList.add('hidden');
+      tabs[key].classList.add('bg-slate-100', 'text-slate-700');
+      tabs[key].classList.remove('bg-teal-700', 'text-white');
+    }
+  });
+}
+
+function updateDetalleContribuyente(row) {
+  const panel = document.getElementById('detalleContribuyente');
+  if (!row) {
+    panel.classList.add('hidden');
+    return;
+  }
+
+  panel.classList.remove('hidden');
+  document.getElementById('detIdContribuyente').textContent = toText(row.IdContribuyente);
+  document.getElementById('detRFC').textContent = toText(row.RFC);
+  document.getElementById('detNombreCompleto').textContent = getContribuyenteName(row);
+  document.getElementById('detTipoPersona').textContent = getTipoPersona(row);
+  document.getElementById('detRegimenFiscal').textContent = toText(row.RegimenFiscal);
+  document.getElementById('detSexo').textContent = toText(row.Sexo);
+  document.getElementById('detCalleNumero').textContent = buildCalleNumero(row);
+  document.getElementById('detColonia').textContent = toText(row.Colonia);
+  document.getElementById('detCP').textContent = toText(row.CP);
+  document.getElementById('detUbicacion').textContent = buildUbicacion(row);
+  document.getElementById('detReferencias').textContent = buildReferencias(row);
+  document.getElementById('detTelefonoCasa').textContent = toText(row.TelefonoCasa);
+  document.getElementById('detTelefonoTrabajo').textContent = toText(row.TelefonoTrabajo);
+  document.getElementById('detEmail').textContent = toText(row.Email);
+  document.getElementById('detFechaAlta').textContent = formatDate(row.FechaAlta);
+  document.getElementById('detFechaModificacion').textContent = formatDate(row.FechaModificacion);
+  document.getElementById('detClaveUsuario').textContent = toText(row.ClaveUsuario);
+  document.getElementById('detIdSistema').textContent = toText(row.IdSistema);
+}
+
+function getAdeudoId(row) {
+  return row.IdAdeudo || row.AdeudoId || row.Id || row.Folio || '';
+}
+
+function getAdeudoImporte(row) {
+  return Number(row.Importe || row.Total || row.Saldo || row.SaldoActual || row.Monto || 0);
+}
+
+function renderContribuyentes(rows) {
+  const tbody = document.getElementById('tblContribuyentes');
+  if (!tbody) return;
+
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="5" class="px-3 py-3 text-slate-500">Sin resultados.</td></tr>';
+    updateDetalleContribuyente(null);
+    return;
+  }
+
+  tbody.innerHTML = rows
+    .map((row, index) => {
+      const tipo = getTipoPersona(row);
+      return `
+        <tr class="border-b border-slate-100">
+          <td class="px-3 py-2">${row.IdContribuyente || ''}</td>
+          <td class="px-3 py-2">${row.RFC || ''}</td>
+          <td class="px-3 py-2">${getContribuyenteName(row)}</td>
+          <td class="px-3 py-2">${tipo}</td>
+          <td class="px-3 py-2 flex flex-wrap gap-2">
+            <button class="px-2 py-1 rounded bg-slate-200 text-slate-800" onclick="verDetalleBusqueda(${index})">Ver ficha</button>
+            <button class="px-2 py-1 rounded bg-slate-900 text-white" onclick="seleccionarContribuyenteDesdeBusqueda(${index})">Seleccionar</button>
+          </td>
+        </tr>
+      `;
+    })
+    .join('');
+
+  currentSelectedRow = rows[0];
+  updateDetalleContribuyente(currentSelectedRow);
+}
+
+function renderAdeudos(rows) {
+  const tbody = document.getElementById('tblAdeudos');
+  if (!tbody) return;
+
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="4" class="px-3 py-3 text-slate-500">Sin adeudos.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = rows
+    .map((row, index) => {
+      const descripcion = row.Concepto || row.Descripcion || row.Tipo || row.Clave || 'Adeudo';
+      const importe = getAdeudoImporte(row);
+      const adeudoId = getAdeudoId(row);
+      return `
+        <tr class="border-b border-slate-100">
+          <td class="px-3 py-2">
+            <input type="checkbox" class="adeudo-check" data-index="${index}" checked>
+          </td>
+          <td class="px-3 py-2">${adeudoId}</td>
+          <td class="px-3 py-2">${descripcion}</td>
+          <td class="px-3 py-2">${currency(importe)}</td>
+        </tr>
+      `;
+    })
+    .join('');
+}
+
+async function buscarContribuyentes() {
+  const term = document.getElementById('searchTerm').value.trim();
+
+  if (!term) {
+    showMessage('searchStatus', 'Debes capturar un RFC o nombre antes de buscar.', true);
+    return;
+  }
+
+  showMessage('searchStatus', 'Buscando...');
+
+  try {
+    const response = await fetch(`/api/contribuyentes?term=${encodeURIComponent(term)}`);
+    const data = await response.json();
+
+    if (!response.ok || !data.success) {
+      throw new Error(data.message || 'No fue posible buscar contribuyentes.');
+    }
+
+    currentSearchResults = data.data || [];
+    renderContribuyentes(currentSearchResults);
+    showMessage('searchStatus', `Resultados encontrados: ${data.total || 0}`);
+  } catch (error) {
+    showMessage('searchStatus', error.message, true);
+  }
+}
+
+function verDetalleBusqueda(index) {
+  const row = currentSearchResults[index];
+  if (!row) return;
+  currentSelectedRow = row;
+  updateDetalleContribuyente(row);
+}
+
+async function seleccionarContribuyenteYConsultar(idContribuyente) {
+  currentContribuyenteId = Number(idContribuyente);
+  document.getElementById('adeudosIdContribuyente').value = currentContribuyenteId;
+  openModule('pagos');
+  showMessage('pagoStatus', `Contribuyente seleccionado: ${currentContribuyenteId}`);
+  await consultarAdeudos();
+}
+
+async function seleccionarContribuyenteDesdeBusqueda(index) {
+  const row = currentSearchResults[index];
+  if (!row) return;
+  currentSelectedRow = row;
+  updateDetalleContribuyente(row);
+  await seleccionarContribuyenteYConsultar(row.IdContribuyente);
+}
+
+async function seleccionarDesdeDetalle() {
+  if (!currentSelectedRow || !currentSelectedRow.IdContribuyente) {
+    showMessage('searchStatus', 'Selecciona primero un contribuyente de la busqueda.', true);
+    return;
+  }
+
+  await seleccionarContribuyenteYConsultar(currentSelectedRow.IdContribuyente);
+}
+
+async function guardarContribuyente(event) {
+  event.preventDefault();
+
+  const formData = new FormData(event.target);
+  const payload = Object.fromEntries(formData.entries());
+
+  payload.IdContribuyente = Number(payload.IdContribuyente || 0);
+  payload.PersonaMoral = payload.PersonaMoral === '' ? null : Number(payload.PersonaMoral);
+
+  showMessage('altaStatus', 'Guardando contribuyente...');
+
+  try {
+    const response = await fetch('/api/contribuyentes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+
+    const data = await response.json();
+    if (!response.ok || !data.success) {
+      throw new Error(data.message || 'No fue posible guardar el contribuyente.');
+    }
+
+    currentContribuyenteId = payload.IdContribuyente;
+    showMessage('altaStatus', 'Contribuyente guardado correctamente.');
+    event.target.reset();
+  } catch (error) {
+    showMessage('altaStatus', error.message, true);
+  }
+}
+
+async function consultarAdeudos() {
+  const idInput = document.getElementById('adeudosIdContribuyente').value;
+  const idContribuyente = Number(idInput || currentContribuyenteId || 0);
+
+  if (!idContribuyente) {
+    showMessage('pagoStatus', 'Ingresa un IdContribuyente valido para consultar adeudos.', true);
+    return;
+  }
+
+  currentContribuyenteId = idContribuyente;
+  showMessage('pagoStatus', 'Consultando adeudos...');
+
+  try {
+    const response = await fetch(`/api/contribuyentes/${idContribuyente}/adeudos`);
+    const data = await response.json();
+
+    if (!response.ok || !data.success) {
+      throw new Error(data.message || 'No fue posible consultar adeudos.');
+    }
+
+    currentAdeudos = data.adeudos || [];
+    renderAdeudos(currentAdeudos);
+
+    const total = Number(data.totalAdeudos || 0) + Number(data.totalConvenidos || 0);
+    document.getElementById('adeudosTotal').textContent = `Total adeudos: ${currency(total)}`;
+    showMessage('pagoStatus', `Adeudos cargados: ${currentAdeudos.length}`);
+  } catch (error) {
+    showMessage('pagoStatus', error.message, true);
+  }
+}
+
+async function pagarSeleccionados() {
+  const idContribuyente = Number(currentContribuyenteId || document.getElementById('adeudosIdContribuyente').value);
+  if (!idContribuyente) {
+    showMessage('pagoStatus', 'Debes seleccionar un contribuyente primero.', true);
+    return;
+  }
+
+  const checks = Array.from(document.querySelectorAll('.adeudo-check'));
+  const seleccionados = checks
+    .filter((input) => input.checked)
+    .map((input) => currentAdeudos[Number(input.dataset.index)])
+    .filter(Boolean)
+    .map((row) => ({
+      idAdeudo: getAdeudoId(row),
+      importe: getAdeudoImporte(row),
+    }))
+    .filter((item) => item.importe > 0);
+
+  if (!seleccionados.length) {
+    showMessage('pagoStatus', 'Selecciona al menos un adeudo con importe mayor a cero.', true);
+    return;
+  }
+
+  const payload = {
+    adeudos: seleccionados,
+    Referencia: document.getElementById('pagoReferencia').value.trim(),
+    ClaveUsuario: document.getElementById('pagoClaveUsuario').value.trim() || 'WEB',
+  };
+
+  showMessage('pagoStatus', 'Registrando pago...');
+
+  try {
+    const response = await fetch(`/api/contribuyentes/${idContribuyente}/pagos`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+
+    const data = await response.json();
+    if (!response.ok || !data.success) {
+      throw new Error(data.message || 'No fue posible registrar el pago.');
+    }
+
+    showMessage('pagoStatus', `Pago registrado. Total aplicado: ${currency(data.data.total)}`);
+    await consultarAdeudos();
+  } catch (error) {
+    showMessage('pagoStatus', error.message, true);
+  }
+}
+
+function setupTabs() {
+  document.getElementById('tabBusqueda').addEventListener('click', () => openModule('busqueda'));
+  document.getElementById('tabAlta').addEventListener('click', () => openModule('alta'));
+  document.getElementById('tabPagos').addEventListener('click', () => openModule('pagos'));
+}
+
+document.getElementById('btnBuscar').addEventListener('click', buscarContribuyentes);
+document.getElementById('btnSeleccionarDesdeDetalle').addEventListener('click', seleccionarDesdeDetalle);
+document.getElementById('formAlta').addEventListener('submit', guardarContribuyente);
+document.getElementById('btnConsultarAdeudos').addEventListener('click', consultarAdeudos);
+document.getElementById('btnPagar').addEventListener('click', pagarSeleccionados);
+
+document.getElementById('searchTerm').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    buscarContribuyentes();
+  }
+});
+
+setupTabs();
+openModule('busqueda');
+
+window.verDetalleBusqueda = verDetalleBusqueda;
+window.seleccionarContribuyenteDesdeBusqueda = seleccionarContribuyenteDesdeBusqueda;
