@@ -2,6 +2,7 @@ let currentContribuyenteId = null;
 let currentAdeudos = [];
 let currentSearchResults = [];
 let currentSelectedRow = null;
+let currentHistorialPagos = [];
 
 function currency(value) {
   const number = Number(value || 0);
@@ -27,6 +28,17 @@ function showMessage(elementId, message, isError = false) {
   if (!el) return;
   el.textContent = message;
   el.className = `mt-3 text-sm ${isError ? 'text-red-700' : 'text-emerald-700'}`;
+}
+
+async function parseApiResponse(response) {
+  const contentType = (response.headers.get('content-type') || '').toLowerCase();
+
+  if (contentType.includes('application/json')) {
+    return { isJson: true, data: await response.json() };
+  }
+
+  const raw = await response.text();
+  return { isJson: false, raw };
 }
 
 function getContribuyenteName(row) {
@@ -59,12 +71,14 @@ function openModule(moduleName) {
     busqueda: document.getElementById('modBusqueda'),
     alta: document.getElementById('modAlta'),
     pagos: document.getElementById('modPagos'),
+    historial: document.getElementById('modHistorial'),
   };
 
   const tabs = {
     busqueda: document.getElementById('tabBusqueda'),
     alta: document.getElementById('tabAlta'),
     pagos: document.getElementById('tabPagos'),
+    historial: document.getElementById('tabHistorial'),
   };
 
   Object.keys(modules).forEach((key) => {
@@ -137,6 +151,7 @@ function renderContribuyentes(rows) {
           <td class="px-3 py-2">${tipo}</td>
           <td class="px-3 py-2 flex flex-wrap gap-2">
             <button class="px-2 py-1 rounded bg-slate-200 text-slate-800" onclick="verDetalleBusqueda(${index})">Ver ficha</button>
+            <button class="px-2 py-1 rounded bg-indigo-700 text-white" onclick="irAHistorialDesdeBusqueda(${index})">Historial</button>
             <button class="px-2 py-1 rounded bg-slate-900 text-white" onclick="seleccionarContribuyenteDesdeBusqueda(${index})">Seleccionar</button>
           </td>
         </tr>
@@ -170,6 +185,35 @@ function renderAdeudos(rows) {
           <td class="px-3 py-2">${adeudoId}</td>
           <td class="px-3 py-2">${descripcion}</td>
           <td class="px-3 py-2">${currency(importe)}</td>
+        </tr>
+      `;
+    })
+    .join('');
+}
+
+function renderHistorialPagos(rows) {
+  const tbody = document.getElementById('tblHistorialPagos');
+  if (!tbody) return;
+
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="9" class="px-3 py-3 text-slate-500">Sin pagos para los filtros capturados.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = rows
+    .map((row) => {
+      const descripcion = row.Descripcion || row.Concepto || '-';
+      return `
+        <tr class="border-b border-slate-100">
+          <td class="px-3 py-2">${toText(row.Recibo)}</td>
+          <td class="px-3 py-2">${toText(row.CuentaDepto)}</td>
+          <td class="px-3 py-2">${toText(row.Nombre)}</td>
+          <td class="px-3 py-2">${toText(row.Departamento)}</td>
+          <td class="px-3 py-2">${toText(descripcion)}</td>
+          <td class="px-3 py-2">${currency(row.Importe)}</td>
+          <td class="px-3 py-2">${formatDate(row.FechaPago)}</td>
+          <td class="px-3 py-2">${toText(row.Caja)}</td>
+          <td class="px-3 py-2">${toText(row.Estado)}</td>
         </tr>
       `;
     })
@@ -217,6 +261,14 @@ async function seleccionarContribuyenteYConsultar(idContribuyente) {
   await consultarAdeudos();
 }
 
+async function seleccionarContribuyenteYConsultarHistorial(idContribuyente) {
+  currentContribuyenteId = Number(idContribuyente);
+  document.getElementById('histCuentaDepto').value = String(currentContribuyenteId);
+  openModule('historial');
+  showMessage('historialStatus', `Consultando historial para contribuyente: ${currentContribuyenteId}`);
+  await consultarHistorialPagos();
+}
+
 async function seleccionarContribuyenteDesdeBusqueda(index) {
   const row = currentSearchResults[index];
   if (!row) return;
@@ -232,6 +284,23 @@ async function seleccionarDesdeDetalle() {
   }
 
   await seleccionarContribuyenteYConsultar(currentSelectedRow.IdContribuyente);
+}
+
+async function seleccionarHistorialDesdeDetalle() {
+  if (!currentSelectedRow || !currentSelectedRow.IdContribuyente) {
+    showMessage('searchStatus', 'Selecciona primero un contribuyente de la busqueda.', true);
+    return;
+  }
+
+  await seleccionarContribuyenteYConsultarHistorial(currentSelectedRow.IdContribuyente);
+}
+
+async function irAHistorialDesdeBusqueda(index) {
+  const row = currentSearchResults[index];
+  if (!row) return;
+  currentSelectedRow = row;
+  updateDetalleContribuyente(row);
+  await seleccionarContribuyenteYConsultarHistorial(row.IdContribuyente);
 }
 
 async function guardarContribuyente(event) {
@@ -346,17 +415,69 @@ async function pagarSeleccionados() {
   }
 }
 
+async function consultarHistorialPagos() {
+  const cuentaDepto = document.getElementById('histCuentaDepto').value.trim();
+  const recibo = document.getElementById('histRecibo').value.trim();
+  const termino = document.getElementById('histTermino').value.trim();
+  const estado = document.getElementById('histEstado').value.trim();
+  const fechaInicio = document.getElementById('histFechaInicio').value;
+  const fechaFin = document.getElementById('histFechaFin').value;
+  const limit = Number(document.getElementById('histLimit').value || 100);
+
+  if (!cuentaDepto && !recibo && !termino && !estado && !fechaInicio && !fechaFin) {
+    showMessage('historialStatus', 'Captura al menos un filtro para consultar historial.', true);
+    return;
+  }
+
+  const params = new URLSearchParams();
+  if (cuentaDepto) params.set('cuentaDepto', cuentaDepto);
+  if (recibo) params.set('recibo', recibo);
+  if (termino) params.set('termino', termino);
+  if (estado) params.set('estado', estado);
+  if (fechaInicio) params.set('fechaInicio', fechaInicio);
+  if (fechaFin) params.set('fechaFin', fechaFin);
+  if (Number.isFinite(limit)) params.set('limit', String(limit));
+
+  showMessage('historialStatus', 'Consultando historial de pagos...');
+
+  try {
+    const response = await fetch(`/api/contribuyentes/historial-pagos?${params.toString()}`);
+    const parsed = await parseApiResponse(response);
+
+    if (!parsed.isJson) {
+      throw new Error(
+        'La API devolvio HTML en lugar de JSON. Verifica que el servidor este reiniciado y que la ruta exista: /api/contribuyentes/historial-pagos.'
+      );
+    }
+
+    const data = parsed.data;
+
+    if (!response.ok || !data.success) {
+      throw new Error(data.message || 'No fue posible consultar historial de pagos.');
+    }
+
+    currentHistorialPagos = data.data || [];
+    renderHistorialPagos(currentHistorialPagos);
+    showMessage('historialStatus', `Pagos encontrados: ${data.total || 0}`);
+  } catch (error) {
+    showMessage('historialStatus', error.message, true);
+  }
+}
+
 function setupTabs() {
   document.getElementById('tabBusqueda').addEventListener('click', () => openModule('busqueda'));
   document.getElementById('tabAlta').addEventListener('click', () => openModule('alta'));
   document.getElementById('tabPagos').addEventListener('click', () => openModule('pagos'));
+  document.getElementById('tabHistorial').addEventListener('click', () => openModule('historial'));
 }
 
 document.getElementById('btnBuscar').addEventListener('click', buscarContribuyentes);
 document.getElementById('btnSeleccionarDesdeDetalle').addEventListener('click', seleccionarDesdeDetalle);
+document.getElementById('btnHistorialDesdeDetalle').addEventListener('click', seleccionarHistorialDesdeDetalle);
 document.getElementById('formAlta').addEventListener('submit', guardarContribuyente);
 document.getElementById('btnConsultarAdeudos').addEventListener('click', consultarAdeudos);
 document.getElementById('btnPagar').addEventListener('click', pagarSeleccionados);
+document.getElementById('btnHistorialPagos').addEventListener('click', consultarHistorialPagos);
 
 document.getElementById('searchTerm').addEventListener('keydown', (event) => {
   if (event.key === 'Enter') {
@@ -370,3 +491,4 @@ openModule('busqueda');
 
 window.verDetalleBusqueda = verDetalleBusqueda;
 window.seleccionarContribuyenteDesdeBusqueda = seleccionarContribuyenteDesdeBusqueda;
+window.irAHistorialDesdeBusqueda = irAHistorialDesdeBusqueda;

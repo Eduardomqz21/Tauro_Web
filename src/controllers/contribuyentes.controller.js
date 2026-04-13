@@ -411,9 +411,109 @@ async function pagarAdeudos(req, res) {
   }
 }
 
+async function consultarHistorialPagos(req, res) {
+  const idContribuyente = (req.query.idContribuyente || '').trim();
+  const cuentaDepto = (req.query.cuentaDepto || req.query.cuenta || '').trim();
+  const recibo = (req.query.recibo || '').trim();
+  const termino = (req.query.termino || req.query.term || '').trim();
+  const estado = (req.query.estado || '').trim();
+  const fechaInicio = (req.query.fechaInicio || '').trim();
+  const fechaFin = (req.query.fechaFin || '').trim();
+  const limit = Math.min(Math.max(Number(req.query.limit) || 100, 1), 500);
+
+  if (!idContribuyente && !cuentaDepto && !recibo && !termino && !estado && !fechaInicio && !fechaFin) {
+    return res.status(400).json({
+      success: false,
+      message: 'Debes capturar al menos un filtro para consultar el historial de pagos.',
+    });
+  }
+
+  try {
+    const pool = await getConnection();
+    const request = pool.request();
+    request.input('limit', sql.Int, limit);
+
+    const filters = [];
+    if (idContribuyente) {
+      request.input('idContribuyente', sql.VarChar, idContribuyente);
+      filters.push('p.CuentaDepto = @idContribuyente');
+    }
+
+    if (cuentaDepto) {
+      request.input('cuentaDepto', sql.VarChar, cuentaDepto);
+      filters.push('p.CuentaDepto = @cuentaDepto');
+    }
+
+    if (recibo) {
+      request.input('recibo', sql.VarChar, recibo);
+      filters.push('p.Recibo = @recibo');
+    }
+
+    if (termino) {
+      request.input('termino', sql.VarChar, `%${termino}%`);
+      filters.push('(p.CuentaDepto LIKE @termino OR p.Recibo LIKE @termino OR p.Nombre LIKE @termino OR p.Descripcion LIKE @termino)');
+    }
+
+    if (estado) {
+      request.input('estado', sql.VarChar, estado);
+      filters.push('p.Estado = @estado');
+    }
+
+    if (fechaInicio) {
+      request.input('fechaInicio', sql.DateTime, new Date(fechaInicio));
+      filters.push('p.FechaPago >= @fechaInicio');
+    }
+
+    if (fechaFin) {
+      request.input('fechaFin', sql.DateTime, new Date(fechaFin));
+      filters.push('p.FechaPago < DATEADD(DAY, 1, @fechaFin)');
+    }
+
+    const whereClause = filters.length ? `WHERE ${filters.join(' AND ')}` : '';
+
+    const result = await request.query(`
+      SELECT TOP (@limit)
+        pc.IdContribuyente,
+        pc.NombreCompleto AS Contribuyente,
+        d.Descripcion AS DepartamentoDescripcion,
+        p.Recibo,
+        p.CuentaDepto,
+        p.Nombre,
+        p.Direccion,
+        p.Colonia,
+        p.Departamento,
+        p.Concepto,
+        p.Descripcion,
+        p.ClaveUsuario,
+        p.Caja,
+        p.Importe,
+        p.FechaVence,
+        p.FechaPago,
+        p.Estado
+      FROM [${DB_NAME}].[dbo].[uvw_pagosrealizados] p
+      LEFT JOIN [${DB_NAME}].[dbo].[PadronContribuyentes] pc
+        ON CAST(pc.IdContribuyente AS VARCHAR(50)) = p.CuentaDepto
+      LEFT JOIN [${DB_NAME}].[dbo].[Departamentos] d
+        ON p.Departamento = d.Departamento
+      ${whereClause}
+      ORDER BY p.FechaPago DESC;
+    `);
+
+    return res.json({
+      success: true,
+      total: result.recordset.length,
+      data: result.recordset,
+      limit,
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+}
+
 module.exports = {
   buscarContribuyentes,
   altaContribuyente,
   consultarAdeudos,
   pagarAdeudos,
+  consultarHistorialPagos,
 };

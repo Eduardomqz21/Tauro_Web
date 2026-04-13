@@ -36,6 +36,14 @@ app.get('/', (req, res) => {
 // API del modulo de contribuyentes
 app.use('/api/contribuyentes', contribuyentesRoutes);
 
+// Respuesta JSON para rutas API inexistentes (evita errores de parseo en frontend)
+app.use('/api', (req, res) => {
+    res.status(404).json({
+        success: false,
+        message: 'Ruta API no encontrada. Verifica URL y metodo HTTP.'
+    });
+});
+
 // Ruta de login modificada (Lógica de cls_Contribuyentes)
 app.post('/login', async (req, res) => {
     const { user, pass } = req.body;
