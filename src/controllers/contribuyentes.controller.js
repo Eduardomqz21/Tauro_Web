@@ -42,14 +42,42 @@ function parseAmount(value) {
 function calculateAdeudoTotal(items) {
   return items.reduce((acc, row) => {
     const amount =
+      parseAmount(row.TotalAdeudo) ||
+      (parseAmount(row.ImporteBase) + parseAmount(row.Recargos)) ||
       parseAmount(row.Importe) ||
       parseAmount(row.Total) ||
       parseAmount(row.Saldo) ||
       parseAmount(row.SaldoActual) ||
-      parseAmount(row.Monto);
+      parseAmount(row.Monto) ||
+      parseAmount(row.ImporteRecargo);
 
     return acc + amount;
   }, 0);
+}
+
+function buildAdeudosContribuyenteQuery(whereClause = '') {
+  return `
+    SET DATEFORMAT dmy;
+
+    SELECT
+      c.IdContribuyente,
+      c.NombreCompleto,
+      l.NumeroLicencia AS CuentaDepto,
+      a.Concepto,
+      a.Descripcion AS ConceptoAdeudo,
+      a.Importe AS ImporteBase,
+      ISNULL(a.ImporteRecargo, 0) AS Recargos,
+      ISNULL(a.Importe, 0) + ISNULL(a.ImporteRecargo, 0) AS TotalAdeudo,
+      a.FechaVence
+    FROM [${DB_NAME}].[dbo].[PadronContribuyentes] c
+    INNER JOIN [${DB_NAME}].[dbo].[Licencias] l
+      ON c.IdContribuyente = l.IdContribuyente
+    INNER JOIN [${DB_NAME}].[dbo].[uvw_AdeudosPadronYLicencias] a
+      ON l.NumeroLicencia = a.CuentaDepto
+    WHERE a.Estado = 'A'
+    ${whereClause}
+    ORDER BY a.FechaVence ASC;
+  `;
 }
 
 async function buscarContribuyentes(req, res) {
@@ -107,6 +135,35 @@ async function buscarContribuyentes(req, res) {
     return res.json({
       success: true,
       total: result.recordset.length,
+      data: result.recordset,
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+}
+
+async function buscarAdeudosContribuyente(req, res) {
+  const term = (req.query.term || req.query.nombre || '').trim();
+
+  if (!term) {
+    return res.status(400).json({
+      success: false,
+      message: 'Debes capturar un nombre para buscar adeudos.',
+    });
+  }
+
+  try {
+    const pool = await getConnection();
+    const request = pool.request();
+    request.input('likeTerm', sql.VarChar, `%${term}%`);
+
+    const result = await request.query(buildAdeudosContribuyenteQuery('AND c.NombreCompleto LIKE @likeTerm'));
+
+    return res.json({
+      success: true,
+      term,
+      total: result.recordset.length,
+      totalAdeudo: calculateAdeudoTotal(result.recordset),
       data: result.recordset,
     });
   } catch (error) {
@@ -229,33 +286,13 @@ async function consultarAdeudos(req, res) {
     const adeudosResult = await pool
       .request()
       .input('idContribuyente', sql.BigInt, idContribuyente)
-      .query(`
-        SELECT *
-        FROM [${DB_NAME}].[dbo].[Adeudos]
-        WHERE IdContribuyente = @idContribuyente;
-      `);
-
-    let convenidos = [];
-    const hasConvenidos = await tableExists(pool, 'dbo', 'AdeudosConvenidos');
-    if (hasConvenidos) {
-      const convenidosResult = await pool
-        .request()
-        .input('idContribuyente', sql.BigInt, idContribuyente)
-        .query(`
-          SELECT *
-          FROM [${DB_NAME}].[dbo].[AdeudosConvenidos]
-          WHERE IdContribuyente = @idContribuyente;
-        `);
-      convenidos = convenidosResult.recordset;
-    }
+      .query(buildAdeudosContribuyenteQuery('AND c.IdContribuyente = @idContribuyente'));
 
     const adeudos = adeudosResult.recordset;
     return res.json({
       success: true,
       adeudos,
-      adeudosConvenidos: convenidos,
       totalAdeudos: calculateAdeudoTotal(adeudos),
-      totalConvenidos: calculateAdeudoTotal(convenidos),
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
@@ -477,6 +514,8 @@ async function consultarHistorialPagos(req, res) {
     const whereClause = filters.length ? `WHERE ${filters.join(' AND ')}` : '';
 
     const result = await request.query(`
+      SET DATEFORMAT dmy;
+
       SELECT TOP (@limit)
         pc.IdContribuyente,
         pc.NombreCompleto AS Contribuyente,
@@ -517,6 +556,7 @@ async function consultarHistorialPagos(req, res) {
 
 module.exports = {
   buscarContribuyentes,
+  buscarAdeudosContribuyente,
   altaContribuyente,
   consultarAdeudos,
   pagarAdeudos,

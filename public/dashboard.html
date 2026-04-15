@@ -142,7 +142,9 @@
 
     <section id="modPagos" class="module-panel hidden bg-white rounded-2xl shadow-md border border-slate-200 p-5">
       <h2 class="text-xl font-bold mb-4">Consulta de Adeudos y Pago</h2>
-      <div class="grid sm:grid-cols-3 gap-3 items-center">
+      <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 items-center">
+        <input id="adeudosTermino" class="rounded-xl border border-slate-300 px-3 py-2" placeholder="Buscar por nombre o apellido">
+        <button id="btnBuscarAdeudosContribuyente" class="rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-semibold px-3 py-2">Buscar adeudos</button>
         <input id="adeudosIdContribuyente" type="number" class="rounded-xl border border-slate-300 px-3 py-2" placeholder="IdContribuyente">
         <button id="btnConsultarAdeudos" class="rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold px-3 py-2">Consultar adeudos</button>
         <p id="adeudosTotal" class="text-sm text-slate-600">Total adeudos: $0.00</p>
@@ -153,9 +155,14 @@
           <thead class="bg-slate-100 text-left">
             <tr>
               <th class="px-3 py-2">Pagar</th>
-              <th class="px-3 py-2">Id Adeudo</th>
+              <th class="px-3 py-2">Contribuyente</th>
+              <th class="px-3 py-2">Cuenta / Licencia</th>
+              <th class="px-3 py-2">Concepto</th>
               <th class="px-3 py-2">Descripcion</th>
-              <th class="px-3 py-2">Importe</th>
+              <th class="px-3 py-2">Importe Base</th>
+              <th class="px-3 py-2">Recargos</th>
+              <th class="px-3 py-2">Total</th>
+              <th class="px-3 py-2">Fecha Vence</th>
             </tr>
           </thead>
           <tbody id="tblAdeudos"></tbody>

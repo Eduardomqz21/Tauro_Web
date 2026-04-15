@@ -54,7 +54,11 @@ function formatDate(value) {
   if (!value) return '-';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return String(value);
-  return date.toLocaleString('es-MX');
+  return new Intl.DateTimeFormat('es-MX', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  }).format(date);
 }
 
 function showMessage(elementId, message, isError = false) {
@@ -161,7 +165,24 @@ function getAdeudoId(row) {
 }
 
 function getAdeudoImporte(row) {
-  return Number(row.Importe || row.Total || row.Saldo || row.SaldoActual || row.Monto || 0);
+  const base = Number(row.TotalAdeudo || row.ImporteBase || row.Importe || row.Total || row.Saldo || row.SaldoActual || row.Monto || 0);
+  const recargos = Number(row.Recargos || row.ImporteRecargo || 0);
+  if (Number.isFinite(Number(row.TotalAdeudo))) {
+    return Number(row.TotalAdeudo || 0);
+  }
+  return base + recargos;
+}
+
+function getAdeudoContribuyente(row) {
+  return row.NombreCompleto || row.Contribuyente || row.Nombre || 'Sin nombre';
+}
+
+function getAdeudoCuenta(row) {
+  return row.CuentaDepto || row.NumeroLicencia || row.CuentaOLicencia || '-';
+}
+
+function getAdeudoConcepto(row) {
+  return row.Concepto || row.Descripcion || row.ConceptoAdeudo || row.Tipo || row.Clave || 'Adeudo';
 }
 
 function renderContribuyentes(rows) {
@@ -202,23 +223,32 @@ function renderAdeudos(rows) {
   if (!tbody) return;
 
   if (!rows.length) {
-    tbody.innerHTML = '<tr><td colspan="4" class="px-3 py-3 text-slate-500">Sin adeudos.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="9" class="px-3 py-3 text-slate-500">Sin adeudos.</td></tr>';
     return;
   }
 
   tbody.innerHTML = rows
     .map((row, index) => {
-      const descripcion = row.Concepto || row.Descripcion || row.Tipo || row.Clave || 'Adeudo';
-      const importe = getAdeudoImporte(row);
-      const adeudoId = getAdeudoId(row);
+      const contribuyente = getAdeudoContribuyente(row);
+      const cuentaDepto = getAdeudoCuenta(row);
+      const concepto = row.Concepto || '-';
+      const descripcion = row.ConceptoAdeudo || row.Descripcion || row.Tipo || row.Clave || 'Adeudo';
+      const importeBase = Number(row.ImporteBase || row.Importe || 0);
+      const recargos = Number(row.Recargos || row.ImporteRecargo || 0);
+      const total = getAdeudoImporte(row);
       return `
         <tr class="border-b border-slate-100">
           <td class="px-3 py-2">
             <input type="checkbox" class="adeudo-check" data-index="${index}" checked>
           </td>
-          <td class="px-3 py-2">${adeudoId}</td>
+          <td class="px-3 py-2">${contribuyente}</td>
+          <td class="px-3 py-2">${cuentaDepto}</td>
+          <td class="px-3 py-2">${concepto}</td>
           <td class="px-3 py-2">${descripcion}</td>
-          <td class="px-3 py-2">${currency(importe)}</td>
+          <td class="px-3 py-2">${currency(importeBase)}</td>
+          <td class="px-3 py-2">${currency(recargos)}</td>
+          <td class="px-3 py-2">${currency(total)}</td>
+          <td class="px-3 py-2">${formatDate(row.FechaVence)}</td>
         </tr>
       `;
     })
@@ -407,6 +437,45 @@ async function buscarContribuyentes() {
   }
 }
 
+async function buscarAdeudosContribuyente() {
+  const term = document.getElementById('adeudosTermino').value.trim();
+
+  if (!term) {
+    showMessage('pagoStatus', 'Debes capturar un nombre para buscar adeudos.', true);
+    return;
+  }
+
+  showMessage('pagoStatus', 'Buscando adeudos por nombre...');
+
+  try {
+    const response = await fetch(`/api/contribuyentes/adeudos/buscar?term=${encodeURIComponent(term)}`);
+    const data = await response.json();
+
+    if (!response.ok || !data.success) {
+      throw new Error(data.message || 'No fue posible buscar adeudos.');
+    }
+
+    currentAdeudos = data.data || [];
+    renderAdeudos(currentAdeudos);
+
+    const uniqueIds = [...new Set(currentAdeudos.map((row) => Number(row.IdContribuyente)).filter(Boolean))];
+    if (uniqueIds.length === 1) {
+      currentContribuyenteId = uniqueIds[0];
+      document.getElementById('adeudosIdContribuyente').value = String(currentContribuyenteId);
+    } else {
+      currentContribuyenteId = null;
+      document.getElementById('adeudosIdContribuyente').value = '';
+    }
+
+    const total = Number(data.totalAdeudo || 0);
+    document.getElementById('adeudosTotal').textContent = `Total adeudos: ${currency(total)}`;
+    showMessage('pagoStatus', `Adeudos encontrados: ${data.total || 0}`);
+    openModule('pagos');
+  } catch (error) {
+    showMessage('pagoStatus', error.message, true);
+  }
+}
+
 function verDetalleBusqueda(index) {
   const row = currentSearchResults[index];
   if (!row) return;
@@ -518,7 +587,7 @@ async function consultarAdeudos() {
     currentAdeudos = data.adeudos || [];
     renderAdeudos(currentAdeudos);
 
-    const total = Number(data.totalAdeudos || 0) + Number(data.totalConvenidos || 0);
+    const total = Number(data.totalAdeudos || 0);
     document.getElementById('adeudosTotal').textContent = `Total adeudos: ${currency(total)}`;
     showMessage('pagoStatus', `Adeudos cargados: ${currentAdeudos.length}`);
   } catch (error) {
@@ -636,6 +705,7 @@ document.getElementById('btnBuscar').addEventListener('click', buscarContribuyen
 document.getElementById('btnSeleccionarDesdeDetalle').addEventListener('click', seleccionarDesdeDetalle);
 document.getElementById('btnHistorialDesdeDetalle').addEventListener('click', seleccionarHistorialDesdeDetalle);
 document.getElementById('formAlta').addEventListener('submit', guardarContribuyente);
+document.getElementById('btnBuscarAdeudosContribuyente').addEventListener('click', buscarAdeudosContribuyente);
 document.getElementById('btnConsultarAdeudos').addEventListener('click', consultarAdeudos);
 document.getElementById('btnPagar').addEventListener('click', pagarSeleccionados);
 document.getElementById('btnHistorialPagos').addEventListener('click', consultarHistorialPagos);
