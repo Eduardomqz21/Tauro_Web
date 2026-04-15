@@ -3,6 +3,7 @@ let currentAdeudos = [];
 let currentSearchResults = [];
 let currentSelectedRow = null;
 let currentHistorialPagos = [];
+let currentPagoDetalle = null;
 
 function currency(value) {
   const number = Number(value || 0);
@@ -14,6 +15,39 @@ function toText(value) {
     return '-';
   }
   return String(value);
+}
+
+function getHistorialNombre(row) {
+  const nombre = row?.Nombre;
+  if (typeof nombre === 'string' && nombre.trim() && nombre.trim() !== '0') {
+    return nombre.trim();
+  }
+
+  if (typeof nombre === 'number' && nombre !== 0) {
+    return String(nombre);
+  }
+
+  if (typeof row?.Contribuyente === 'string' && row.Contribuyente.trim() && row.Contribuyente.trim() !== '0') {
+    return row.Contribuyente.trim();
+  }
+
+  return '-';
+}
+
+function fieldLabelFromKey(key) {
+  return String(key || '')
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/_/g, ' ')
+    .trim();
+}
+
+function escapeHtml(value) {
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function formatDate(value) {
@@ -196,28 +230,155 @@ function renderHistorialPagos(rows) {
   if (!tbody) return;
 
   if (!rows.length) {
-    tbody.innerHTML = '<tr><td colspan="9" class="px-3 py-3 text-slate-500">Sin pagos para los filtros capturados.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="10" class="px-3 py-3 text-slate-500">Sin pagos para los filtros capturados.</td></tr>';
     return;
   }
 
   tbody.innerHTML = rows
-    .map((row) => {
+    .map((row, index) => {
       const descripcion = row.Descripcion || row.Concepto || '-';
       return `
         <tr class="border-b border-slate-100">
           <td class="px-3 py-2">${toText(row.Recibo)}</td>
           <td class="px-3 py-2">${toText(row.CuentaDepto)}</td>
-          <td class="px-3 py-2">${toText(row.Nombre)}</td>
+          <td class="px-3 py-2">${toText(getHistorialNombre(row))}</td>
           <td class="px-3 py-2">${toText(row.Departamento)}</td>
           <td class="px-3 py-2">${toText(descripcion)}</td>
           <td class="px-3 py-2">${currency(row.Importe)}</td>
           <td class="px-3 py-2">${formatDate(row.FechaPago)}</td>
           <td class="px-3 py-2">${toText(row.Caja)}</td>
           <td class="px-3 py-2">${toText(row.Estado)}</td>
+          <td class="px-3 py-2">
+            <div class="flex gap-2">
+              <button class="px-2 py-1 rounded bg-slate-200 text-slate-800" onclick="verDetallePagoHistorial(${index})">Detalle</button>
+              <button class="px-2 py-1 rounded bg-indigo-700 text-white" onclick="imprimirPagoHistorial(${index})">Imprimir</button>
+            </div>
+          </td>
         </tr>
       `;
     })
     .join('');
+}
+
+function renderPagoDetalleGrid(row) {
+  const container = document.getElementById('pagoDetalleGrid');
+  if (!container) return;
+
+  const preferredOrder = [
+    'Recibo',
+    'CuentaDepto',
+    'Nombre',
+    'Contribuyente',
+    'Departamento',
+    'DepartamentoDescripcion',
+    'Concepto',
+    'Descripcion',
+    'Importe',
+    'FechaPago',
+    'FechaVence',
+    'Estado',
+    'Caja',
+    'ClaveUsuario',
+    'Direccion',
+    'Colonia',
+  ];
+
+  const keys = Object.keys(row || {});
+  const ordered = [
+    ...preferredOrder.filter((k) => keys.includes(k)),
+    ...keys.filter((k) => !preferredOrder.includes(k)),
+  ];
+
+  container.innerHTML = ordered
+    .map((key) => {
+      const rawValue = key === 'Nombre' ? getHistorialNombre(row) : row[key];
+      const value =
+        key === 'Importe' ? currency(rawValue) : (key.toLowerCase().includes('fecha') ? formatDate(rawValue) : toText(rawValue));
+      return `
+        <div class="rounded-xl border border-slate-200 p-3">
+          <p class="text-xs font-bold uppercase tracking-wide text-slate-500">${fieldLabelFromKey(key)}</p>
+          <p class="mt-1 text-sm text-slate-900 break-words">${escapeHtml(value)}</p>
+        </div>
+      `;
+    })
+    .join('');
+}
+
+function abrirDetallePago(row) {
+  const modal = document.getElementById('pagoDetalleModal');
+  if (!modal || !row) return;
+  currentPagoDetalle = row;
+  renderPagoDetalleGrid(row);
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+}
+
+function cerrarDetallePago() {
+  const modal = document.getElementById('pagoDetalleModal');
+  if (!modal) return;
+  modal.classList.add('hidden');
+  modal.classList.remove('flex');
+}
+
+function verDetallePagoHistorial(index) {
+  const row = currentHistorialPagos[index];
+  if (!row) return;
+  abrirDetallePago(row);
+}
+
+function buildPrintablePagoHtml(row) {
+  const fields = Object.entries(row || {})
+    .map(([key, value]) => {
+      const formatted = key === 'Importe' ? currency(value) : (key.toLowerCase().includes('fecha') ? formatDate(value) : toText(value));
+      const safeLabel = escapeHtml(fieldLabelFromKey(key));
+      const safeValue = escapeHtml(formatted);
+      return `<tr><td style="padding:8px;border:1px solid #d1d5db;font-weight:600;background:#f8fafc;">${safeLabel}</td><td style="padding:8px;border:1px solid #d1d5db;">${safeValue}</td></tr>`;
+    })
+    .join('');
+
+  return `
+    <!doctype html>
+    <html lang="es">
+      <head>
+        <meta charset="UTF-8">
+        <title>Detalle de Pago</title>
+      </head>
+      <body style="font-family:Arial,sans-serif;padding:20px;color:#0f172a;">
+        <h1 style="margin:0 0 8px 0;font-size:20px;">Detalle de Pago</h1>
+        <p style="margin:0 0 16px 0;color:#334155;">Generado el ${escapeHtml(new Date().toLocaleString('es-MX'))}</p>
+        <table style="width:100%;border-collapse:collapse;font-size:13px;">${fields}</table>
+      </body>
+    </html>
+  `;
+}
+
+function imprimirPago(row) {
+  if (!row) return;
+  const printWindow = window.open('', '_blank', 'width=900,height=700');
+  if (!printWindow) {
+    showMessage('historialStatus', 'No se pudo abrir la ventana de impresion. Verifica el bloqueador de ventanas.', true);
+    return;
+  }
+
+  printWindow.document.open();
+  printWindow.document.write(buildPrintablePagoHtml(row));
+  printWindow.document.close();
+  printWindow.focus();
+  printWindow.print();
+}
+
+function imprimirPagoHistorial(index) {
+  const row = currentHistorialPagos[index];
+  if (!row) return;
+  imprimirPago(row);
+}
+
+function imprimirDetallePagoActual() {
+  if (!currentPagoDetalle) {
+    showMessage('historialStatus', 'No hay un pago seleccionado para imprimir.', true);
+    return;
+  }
+  imprimirPago(currentPagoDetalle);
 }
 
 async function buscarContribuyentes() {
@@ -478,6 +639,14 @@ document.getElementById('formAlta').addEventListener('submit', guardarContribuye
 document.getElementById('btnConsultarAdeudos').addEventListener('click', consultarAdeudos);
 document.getElementById('btnPagar').addEventListener('click', pagarSeleccionados);
 document.getElementById('btnHistorialPagos').addEventListener('click', consultarHistorialPagos);
+document.getElementById('btnCerrarDetallePago').addEventListener('click', cerrarDetallePago);
+document.getElementById('btnImprimirDetallePago').addEventListener('click', imprimirDetallePagoActual);
+
+document.getElementById('pagoDetalleModal').addEventListener('click', (event) => {
+  if (event.target.id === 'pagoDetalleModal') {
+    cerrarDetallePago();
+  }
+});
 
 document.getElementById('searchTerm').addEventListener('keydown', (event) => {
   if (event.key === 'Enter') {
@@ -492,3 +661,5 @@ openModule('busqueda');
 window.verDetalleBusqueda = verDetalleBusqueda;
 window.seleccionarContribuyenteDesdeBusqueda = seleccionarContribuyenteDesdeBusqueda;
 window.irAHistorialDesdeBusqueda = irAHistorialDesdeBusqueda;
+window.verDetallePagoHistorial = verDetallePagoHistorial;
+window.imprimirPagoHistorial = imprimirPagoHistorial;

@@ -451,7 +451,12 @@ async function consultarHistorialPagos(req, res) {
 
     if (termino) {
       request.input('termino', sql.VarChar, `%${termino}%`);
-      filters.push('(p.CuentaDepto LIKE @termino OR p.Recibo LIKE @termino OR p.Nombre LIKE @termino OR p.Descripcion LIKE @termino)');
+      filters.push(`(
+        p.CuentaDepto LIKE @termino
+        OR p.Recibo LIKE @termino
+        OR COALESCE(NULLIF(NULLIF(LTRIM(RTRIM(p.Nombre)), ''), '0'), NULLIF(NULLIF(LTRIM(RTRIM(pc.NombreCompleto)), ''), '0'), '-') LIKE @termino
+        OR p.Descripcion LIKE @termino
+      )`);
     }
 
     if (estado) {
@@ -478,7 +483,7 @@ async function consultarHistorialPagos(req, res) {
         d.Descripcion AS DepartamentoDescripcion,
         p.Recibo,
         p.CuentaDepto,
-        p.Nombre,
+        COALESCE(NULLIF(NULLIF(LTRIM(RTRIM(p.Nombre)), ''), '0'), NULLIF(NULLIF(LTRIM(RTRIM(pc.NombreCompleto)), ''), '0'), '-') AS Nombre,
         p.Direccion,
         p.Colonia,
         p.Departamento,
