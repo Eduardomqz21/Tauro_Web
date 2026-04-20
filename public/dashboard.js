@@ -4,6 +4,7 @@ let currentSearchResults = [];
 let currentSelectedRow = null;
 let currentHistorialPagos = [];
 let currentPagoDetalle = null;
+const notify = window.TauroSwal;
 
 function currency(value) {
   const number = Number(value || 0);
@@ -558,9 +559,15 @@ async function guardarContribuyente(event) {
 
     currentContribuyenteId = payload.IdContribuyente;
     showMessage('altaStatus', 'Contribuyente guardado correctamente.');
+    if (notify) {
+      notify.toast('Contribuyente guardado correctamente.', 'success');
+    }
     event.target.reset();
   } catch (error) {
     showMessage('altaStatus', error.message, true);
+    if (notify) {
+      await notify.error('No se pudo guardar', error.message);
+    }
   }
 }
 
@@ -615,7 +622,27 @@ async function pagarSeleccionados() {
 
   if (!seleccionados.length) {
     showMessage('pagoStatus', 'Selecciona al menos un adeudo con importe mayor a cero.', true);
+    if (notify) {
+      await notify.warning('Sin adeudos seleccionados', 'Selecciona al menos un adeudo con importe mayor a cero.');
+    }
     return;
+  }
+
+  const totalSeleccionado = seleccionados.reduce((total, item) => total + Number(item.importe || 0), 0);
+
+  if (notify) {
+    const confirmed = await notify.confirm({
+      title: 'Confirmar pago',
+      text: `Se aplicara un pago por ${currency(totalSeleccionado)} en ${seleccionados.length} adeudo(s).`,
+      confirmButtonText: 'Si, pagar',
+      cancelButtonText: 'Cancelar',
+      icon: 'question',
+    });
+
+    if (!confirmed) {
+      showMessage('pagoStatus', 'Pago cancelado por el usuario.', true);
+      return;
+    }
   }
 
   const payload = {
@@ -639,9 +666,15 @@ async function pagarSeleccionados() {
     }
 
     showMessage('pagoStatus', `Pago registrado. Total aplicado: ${currency(data.data.total)}`);
+    if (notify) {
+      await notify.success('Pago registrado', `Total aplicado: ${currency(data.data.total)}`);
+    }
     await consultarAdeudos();
   } catch (error) {
     showMessage('pagoStatus', error.message, true);
+    if (notify) {
+      await notify.error('No se pudo registrar el pago', error.message);
+    }
   }
 }
 
@@ -691,6 +724,9 @@ async function consultarHistorialPagos() {
     showMessage('historialStatus', `Pagos encontrados: ${data.total || 0}`);
   } catch (error) {
     showMessage('historialStatus', error.message, true);
+    if (notify) {
+      await notify.error('Error en historial', error.message);
+    }
   }
 }
 
