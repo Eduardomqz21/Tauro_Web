@@ -1,5 +1,7 @@
 // app.js - Tauro_Web
 async function cmdAceptar_Click() {
+    const notify = window.TauroSwal;
+
     // 1. Capturamos los elementos (Igual a los controles de VB6)
     const txtUsuario = document.getElementById("txtUsuario");
     const txtPassword = document.getElementById("txtPassword");
@@ -12,13 +14,13 @@ async function cmdAceptar_Click() {
 
     // 3. Validaciones (MsgBox de VB6)
     if (txtUsuario.value.trim() === "") {
-        alert("Debe ingresar un nombre de usuario.");
+        await notify.warning("Dato requerido", "Debe ingresar un nombre de usuario.");
         txtUsuario.focus();
         return;
     }
 
     if (txtPassword.value.trim() === "") {
-        alert("Debe ingresar la contraseña.");
+        await notify.warning("Dato requerido", "Debe ingresar la contraseña.");
         txtPassword.focus();
         return;
     }
@@ -40,11 +42,11 @@ async function cmdAceptar_Click() {
             // Login exitoso
             window.location.href = '/dashboard'; 
         } else {
-            alert("Usuario o contraseña incorrectos.");
+            await notify.error("Acceso denegado", "Usuario o contraseña incorrectos.");
         }
     } catch (error) {
         console.error("Error en la conexión:", error);
-        alert("Error al conectar con el servidor.");
+        await notify.error("Error de conexion", "Error al conectar con el servidor.");
     }
 }
 
