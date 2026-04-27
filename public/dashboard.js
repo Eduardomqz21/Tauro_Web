@@ -268,11 +268,14 @@ function renderHistorialPagos(rows) {
   tbody.innerHTML = rows
     .map((row, index) => {
       const descripcion = row.Descripcion || row.Concepto || '-';
+      // ✅ OBTÉN EL NOMBRE: primero intenta NombreCompleto, luego Nombre
+      const nombre = row.NombreCompleto || row.Nombre || getHistorialNombre(row) || '-';
+      
       return `
         <tr class="border-b border-slate-100">
           <td class="px-3 py-2">${toText(row.Recibo)}</td>
           <td class="px-3 py-2">${toText(row.CuentaDepto)}</td>
-          <td class="px-3 py-2">${toText(getHistorialNombre(row))}</td>
+          <td class="px-3 py-2">${nombre}</td>  <!-- ✅ AQUÍ MOSTRARÁ EL NOMBRE -->
           <td class="px-3 py-2">${toText(row.Departamento)}</td>
           <td class="px-3 py-2">${toText(descripcion)}</td>
           <td class="px-3 py-2">${currency(row.Importe)}</td>
@@ -296,10 +299,10 @@ function renderPagoDetalleGrid(row) {
   if (!container) return;
 
   const preferredOrder = [
+    'IdContribuyente',        // ✅ AÑADE ESTO PRIMERO
+    'NombreCompleto',         // ✅ RENOMBRA PARA QUE APAREZCA COMO "Contribuyente"
     'Recibo',
     'CuentaDepto',
-    'Nombre',
-    'Contribuyente',
     'Departamento',
     'DepartamentoDescripcion',
     'Concepto',
@@ -312,6 +315,7 @@ function renderPagoDetalleGrid(row) {
     'ClaveUsuario',
     'Direccion',
     'Colonia',
+    // ❌ Quita 'Nombre' de aquí
   ];
 
   const keys = Object.keys(row || {});
@@ -322,12 +326,17 @@ function renderPagoDetalleGrid(row) {
 
   container.innerHTML = ordered
     .map((key) => {
-      const rawValue = key === 'Nombre' ? getHistorialNombre(row) : row[key];
+      // ✅ PERSONALIZA LAS ETIQUETAS
+      let label = fieldLabelFromKey(key);
+      if (key === 'IdContribuyente') label = 'ID Contribuyente';
+      if (key === 'NombreCompleto') label = 'Contribuyente';
+      
+      const rawValue = key === 'NombreCompleto' ? (row.NombreCompleto || row.Nombre || row.Contribuyente || '-') : row[key];
       const value =
         key === 'Importe' ? currency(rawValue) : (key.toLowerCase().includes('fecha') ? formatDate(rawValue) : toText(rawValue));
       return `
         <div class="rounded-xl border border-slate-200 p-3">
-          <p class="text-xs font-bold uppercase tracking-wide text-slate-500">${fieldLabelFromKey(key)}</p>
+          <p class="text-xs font-bold uppercase tracking-wide text-slate-500">${label}</p>
           <p class="mt-1 text-sm text-slate-900 break-words">${escapeHtml(value)}</p>
         </div>
       `;
@@ -493,11 +502,31 @@ async function seleccionarContribuyenteYConsultar(idContribuyente) {
 }
 
 async function seleccionarContribuyenteYConsultarHistorial(idContribuyente) {
-  currentContribuyenteId = Number(idContribuyente);
-  document.getElementById('histCuentaDepto').value = String(currentContribuyenteId);
-  openModule('historial');
-  showMessage('historialStatus', `Consultando historial para contribuyente: ${currentContribuyenteId}`);
-  await consultarHistorialPagos();
+  try {
+    // ✅ Obtener el CuentaDepto del backend
+    const cuentaDeptoResponse = await fetch(`/api/contribuyentes/${idContribuyente}/cuenta-depto`);
+    const cuentaDeptoData = await cuentaDeptoResponse.json();
+
+    if (!cuentaDeptoResponse.ok || !cuentaDeptoData.success) {
+      throw new Error(cuentaDeptoData.message || 'No se pudo obtener la cuenta.');
+    }
+
+    const cuentaDepto = cuentaDeptoData.cuentaDepto;
+
+    currentContribuyenteId = Number(idContribuyente);
+    document.getElementById('histCuentaDepto').value = cuentaDepto; // ✅ CORRECTO
+    
+    openModule('historial');
+    showMessage('historialStatus', `Consultando historial para: ${idContribuyente}`);
+    
+    await consultarHistorialPagos();
+    
+  } catch (error) {
+    showMessage('historialStatus', error.message, true);
+    if (notify) {
+      await notify.error('Error', error.message);
+    }
+  }
 }
 
 async function seleccionarContribuyenteDesdeBusqueda(index) {
@@ -604,36 +633,52 @@ async function consultarAdeudos() {
 
 async function pagarSeleccionados() {
   const idContribuyente = Number(currentContribuyenteId || document.getElementById('adeudosIdContribuyente').value);
+  
   if (!idContribuyente) {
     showMessage('pagoStatus', 'Debes seleccionar un contribuyente primero.', true);
     return;
   }
 
   const checks = Array.from(document.querySelectorAll('.adeudo-check'));
+  
   const seleccionados = checks
     .filter((input) => input.checked)
-    .map((input) => currentAdeudos[Number(input.dataset.index)])
-    .filter(Boolean)
-    .map((row) => ({
-      idAdeudo: getAdeudoId(row),
-      importe: getAdeudoImporte(row),
-    }))
-    .filter((item) => item.importe > 0);
+    .map((input) => {
+      const index = Number(input.dataset.index);
+      const row = currentAdeudos[index];
+      
+      console.log(`Adeudo ${index}:`, row);
+      
+      return {
+        cuentaDepto: row.CuentaDepto || '',
+        concepto: row.Concepto || '',           // ✅ '03001'
+        referencia: row.Referencia || '',       // Si existe
+        fechaVence: row.FechaVence || '',
+        descripcion: row.ConceptoAdeudo || '',  // ✅ 'AGUA POTABLE CUOTA FIJA'
+        importe: row.TotalAdeudo || 0           // ✅ 44.5
+      };
+    })
+    .filter((item) => {
+      console.log('Item:', item, 'Importe > 0?', item.importe > 0);
+      return item.importe > 0;
+    });
+
+  console.log('Adeudos seleccionados:', seleccionados);
 
   if (!seleccionados.length) {
     showMessage('pagoStatus', 'Selecciona al menos un adeudo con importe mayor a cero.', true);
-    if (notify) {
-      await notify.warning('Sin adeudos seleccionados', 'Selecciona al menos un adeudo con importe mayor a cero.');
+    if (typeof notify !== 'undefined') {
+      await notify.warning('Sin adeudos', 'Selecciona al menos un adeudo con importe mayor a cero.');
     }
     return;
   }
 
   const totalSeleccionado = seleccionados.reduce((total, item) => total + Number(item.importe || 0), 0);
 
-  if (notify) {
+  if (typeof notify !== 'undefined') {
     const confirmed = await notify.confirm({
       title: 'Confirmar pago',
-      text: `Se aplicara un pago por ${currency(totalSeleccionado)} en ${seleccionados.length} adeudo(s).`,
+      text: `Se aplicará un pago por ${currency(totalSeleccionado)} en ${seleccionados.length} adeudo(s).`,
       confirmButtonText: 'Si, pagar',
       cancelButtonText: 'Cancelar',
       icon: 'question',
@@ -647,9 +692,11 @@ async function pagarSeleccionados() {
 
   const payload = {
     adeudos: seleccionados,
-    Referencia: document.getElementById('pagoReferencia').value.trim(),
-    ClaveUsuario: document.getElementById('pagoClaveUsuario').value.trim() || 'WEB',
+    Referencia: document.getElementById('pagoReferencia')?.value.trim() || '1',
+    ClaveUsuario: document.getElementById('pagoClaveUsuario')?.value.trim() || 'WEB',
   };
+
+  console.log('Payload enviando:', JSON.stringify(payload, null, 2));
 
   showMessage('pagoStatus', 'Registrando pago...');
 
@@ -661,19 +708,35 @@ async function pagarSeleccionados() {
     });
 
     const data = await response.json();
+
     if (!response.ok || !data.success) {
       throw new Error(data.message || 'No fue posible registrar el pago.');
     }
 
-    showMessage('pagoStatus', `Pago registrado. Total aplicado: ${currency(data.data.total)}`);
-    if (notify) {
-      await notify.success('Pago registrado', `Total aplicado: ${currency(data.data.total)}`);
+    showMessage('pagoStatus', `Pago registrado. Folio: ${data.recibo}`);
+    
+    if (typeof notify !== 'undefined') {
+      await notify.success('Pago registrado', `Folio de recibo: ${data.recibo}`);
     }
-    await consultarAdeudos();
+
+    // Fuerza recarga de datos después del pago
+currentAdeudos = [];
+document.getElementById('adeudosTotal').textContent = 'Total adeudos: $0.00';
+
+// Limpia la tabla
+const tbody = document.querySelector('table tbody');
+if (tbody) tbody.innerHTML = '';
+
+// Espera 1 segundo y recarga
+setTimeout(async () => {
+  await consultarAdeudos();
+}, 1000);
+    
   } catch (error) {
+    console.error('Error en pagarSeleccionados:', error);
     showMessage('pagoStatus', error.message, true);
-    if (notify) {
-      await notify.error('No se pudo registrar el pago', error.message);
+    if (typeof notify !== 'undefined') {
+      await notify.error('Error al pagar', error.message);
     }
   }
 }
