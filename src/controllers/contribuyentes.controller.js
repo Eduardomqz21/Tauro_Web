@@ -347,6 +347,34 @@ async function consultarAdeudos(req, res) {
   }
 }
 
+async function obtenerCuentaDeptoContribuyente(req, res) {
+  const idContribuyente = Number(req.params.id);
+
+  if (!Number.isFinite(idContribuyente)) {
+    return res.status(400).json({ success: false, message: 'IdContribuyente inválido.' });
+  }
+
+  try {
+    const pool = await getConnection();
+    const contributor = await cargarDatosContribuyente(pool, idContribuyente);
+
+    if (!contributor) {
+      return res.status(404).json({ success: false, message: 'Contribuyente no encontrado.' });
+    }
+
+    return res.json({
+      success: true,
+      data: {
+        idContribuyente: contributor.IdContribuyente,
+        cuentaDepto: contributor.CuentaDepto || '',
+        nombreCompleto: contributor.NombreCompleto,
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+}
+
 async function pagarAdeudos(req, res) {
   const idContribuyente = Number(req.params.id);
   const adeudos = Array.isArray(req.body.adeudos) ? req.body.adeudos : (Array.isArray(req.body.seleccionados) ? req.body.seleccionados : []);
@@ -680,6 +708,7 @@ module.exports = {
   buscarAdeudosContribuyente,
   altaContribuyente,
   consultarAdeudos,
+  obtenerCuentaDeptoContribuyente,
   pagarAdeudos,
   consultarHistorialPagos,
 };
