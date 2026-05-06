@@ -460,7 +460,23 @@ function verDetalleBusqueda(index) {
   if (row) {
     currentSelectedRow = row;
     updateDetalleContribuyente(row);
+    const panel = document.getElementById('detalleContribuyente');
+    panel?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
+}
+
+function toggleOpcionesMenu(forceOpen = null) {
+  const menu = document.getElementById('opcionesMenu');
+  const btn = document.getElementById('btnOpcionesMenu');
+  if (!menu) return;
+  const shouldOpen = forceOpen === null ? menu.classList.contains('hidden') : Boolean(forceOpen);
+  menu.classList.toggle('hidden', !shouldOpen);
+  document.body.classList.toggle('overflow-hidden', shouldOpen);
+  if (btn) btn.setAttribute('aria-expanded', String(shouldOpen));
+}
+
+function cerrarOpcionesMenu() {
+  toggleOpcionesMenu(false);
 }
 
 async function seleccionarContribuyenteYConsultar(idContribuyente) {
@@ -481,6 +497,14 @@ async function seleccionarContribuyenteYConsultarHistorial(idContribuyente) {
   openModule('historial');
   showMessage('historialStatus', `Consultando historial para contribuyente: ${currentContribuyenteId}`);
   await consultarHistorialPagos(true);
+}
+
+async function irAHistorialDesdePagos() {
+  if (!currentContribuyenteId) {
+    showMessage('pagoStatus', 'Selecciona un contribuyente para abrir su historial.', true);
+    return;
+  }
+  await seleccionarContribuyenteYConsultarHistorial(currentContribuyenteId);
 }
 
 async function seleccionarContribuyenteDesdeBusqueda(index) {
@@ -762,9 +786,21 @@ function bindEvents() {
   document.getElementById('btnConsultarAdeudos')?.addEventListener('click', consultarAdeudos);
   document.getElementById('btnPagar')?.addEventListener('click', pagarSeleccionados);
   document.getElementById('btnToggleSeleccion')?.addEventListener('click', toggleSeleccionTodos);
-  document.getElementById('btnAcercaDe')?.addEventListener('click', showAboutDialog);
-  document.getElementById('btnRepararBD')?.addEventListener('click', repairDatabase);
+  document.getElementById('btnOpcionesMenu')?.addEventListener('click', (event) => {
+    event.stopPropagation();
+    toggleOpcionesMenu();
+  });
+  document.getElementById('btnCerrarOpcionesMenu')?.addEventListener('click', cerrarOpcionesMenu);
+  document.getElementById('btnAcercaDe')?.addEventListener('click', async () => {
+    cerrarOpcionesMenu();
+    await showAboutDialog();
+  });
+  document.getElementById('btnRepararBD')?.addEventListener('click', async () => {
+    cerrarOpcionesMenu();
+    await repairDatabase();
+  });
   document.getElementById('btnHistorialPagos')?.addEventListener('click', () => consultarHistorialPagos(false));
+  document.getElementById('btnIrHistorialDesdePagos')?.addEventListener('click', irAHistorialDesdePagos);
   document.getElementById('btnCerrarDetallePago')?.addEventListener('click', cerrarDetallePago);
   document.getElementById('btnImprimirDetallePago')?.addEventListener('click', imprimirDetallePagoActual);
 
@@ -778,6 +814,14 @@ function bindEvents() {
       event.preventDefault();
       buscarContribuyentes();
     }
+  });
+
+  document.getElementById('opcionesMenu')?.addEventListener('click', (event) => {
+    if (event.target?.id === 'opcionesMenu') cerrarOpcionesMenu();
+  });
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') cerrarOpcionesMenu();
   });
 }
 

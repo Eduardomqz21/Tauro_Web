@@ -1,12 +1,16 @@
 # Tauro_Web
 Sistema Web Administrativo – Consulta y Pagos
 
+![Fondo](public/fondo.png)
+
 ##  Estructura del Proyecto
 
 ```
 Tauro_Web/
 ├── public/                # FRONTEND (Archivos estáticos)
 │   ├── index.html        # Página principal
+│   ├── dashboard.html    # Módulo de contribuyentes
+│   ├── dashboard.js      # Lógica de búsqueda, adeudos, pagos e historial
 │   ├── styles.css        # Estilos CSS
 │   └── app.js            # JavaScript del cliente
 │
@@ -14,14 +18,17 @@ Tauro_Web/
 │   ├── config/           # Configuración
 │   │   └── database.js   # Configuración de BD
 │   ├── controllers/      # Lógica de negocio
+│   │   ├── contribuyentes.controller.js
 │   │   ├── db.controller.js
 │   │   └── health.controller.js
 │   └── routes/           # Rutas de la API
+│       ├── contribuyentes.routes.js
 │       ├── db.routes.js
 │       └── health.routes.js
 │
+├── scripts/              # Utilidades de mantenimiento y seed
+├── package.json          # Dependencias y scripts
 ├── server.js             #  Servidor principal
-├── package.json          # Dependencias
 ├── .env                  # Variables de entorno
 └── .env.example          # Ejemplo de configuración
 ```
@@ -50,8 +57,21 @@ npm start          # Modo producción
 npm run dev        # Modo desarrollo con nodemon
 ```
 
-### 4. Abrir en el Navegador
+### 4. Cargar Datos de Prueba
+```bash
+npm run seed:test-data
+```
+
+Este script crea o actualiza 3 contribuyentes de prueba, sus licencias y adeudos visibles en la app web. Los registros son:
+- `910001` / `PRUEBA UNO` / licencia `9100000001`
+- `910002` / `PRUEBA DOS` / licencia `9100000002`
+- `910003` / `PRUEBA TRES` / licencia `9100000003`
+
+### 5. Abrir en el Navegador
 Accede a: **http://localhost:3000**
+
+### 6. Reparar BD
+En el módulo de contribuyentes existe un botón **Reparar BD**. Este endpoint desactiva los triggers legacy de `PagosSinCuenta`, `Adeudos` y `Pagos` para que el flujo de pagos funcione en equipos con una BD desactualizada o con triggers incompatibles.
 
 ##  Tecnologías
 
@@ -71,6 +91,11 @@ Accede a: **http://localhost:3000**
 
 - `GET /health` - Verifica el estado del servidor
 - `GET /db-health` - Verifica la conexión a la base de datos
+- `GET /api/contribuyentes` - Buscar contribuyentes
+- `GET /api/contribuyentes/:id/adeudos` - Consultar adeudos por contribuyente
+- `POST /api/contribuyentes/:id/pagos` - Registrar pagos
+- `GET /api/contribuyentes/historial-pagos` - Consultar historial de pagos
+- `POST /api/db/repair` - Reparar compatibilidad de la BD con el flujo de pagos
 
 ##  Características Actuales
 
@@ -78,11 +103,16 @@ Accede a: **http://localhost:3000**
 ✅ Página web de prueba con diseño moderno  
 ✅ Verificación de estado del servidor  
 ✅ Conexión a SQL Server  
+✅ Pago de adeudos con historial sincronizado  
+✅ Botón para reparar la BD en equipos desactualizados  
+✅ Botón de acerca de con créditos  
+✅ Impresión de recibo desde la alerta de pago  
+✅ Script para cargar 3 personas test con adeudos pagables  
 ✅ API REST lista para expandir  
 
 ##  Próximos Pasos
 
 - [ ] Agregar sistema de autenticación
-- [ ] Crear módulos de consulta
-- [ ] Implementar sistema de pagos
-- [ ] Agregar más páginas al frontend
+- [ ] Integrar Crystal Reports real para impresión de recibos
+- [ ] Agregar más utilidades de mantenimiento/seed
+- [ ] Crear más páginas al frontend
