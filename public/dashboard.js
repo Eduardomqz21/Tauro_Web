@@ -6,116 +6,24 @@ let currentHistorialPagos = [];
 let currentPagoDetalle = null;
 const notify = window.TauroSwal;
 
-async function showAboutDialog() {
-  const html = `
-    <div class="text-left space-y-2">
-      <p class="font-semibold text-slate-900">Tauro Web</p>
-      <p class="text-sm text-slate-600">Modulo de contribuyentes, adeudos e historial de pagos.</p>
-      <p class="text-sm text-slate-600">Incluye una reparacion compatible de BD para equipos con triggers legacy desactualizados.</p>
-      <div class="pt-2 text-sm text-slate-500">
-        <p class="font-semibold text-slate-700">Creditos</p>
-        <p>Desarrollo y soporte: Eduardo Isaias Parra Marquez </br>
-        Carlos Alonso Delgado Murillo
-        </p>
-      
-      </div>
-    </div>
-  `;
-
-  if (typeof Swal !== 'undefined') {
-    await Swal.fire({
-      title: 'Acerca de',
-      html,
-      icon: 'info',
-      confirmButtonText: 'Cerrar',
-    });
-    return;
-  }
-
-  alert('Tauro Web\n\nModulo de contribuyentes, adeudos e historial de pagos.\n\nCreditos: Eduardo Isaias Parra Marquez (GitHub Copilot)');
-}
-
-async function repairDatabase() {
-  const confirmed = typeof notify !== 'undefined'
-    ? await notify.confirm({
-        title: 'Reparar base de datos',
-        text: 'Esto desactiva triggers legacy incompatibles para que el flujo de pagos funcione en este equipo.',
-        confirmButtonText: 'Si, reparar',
-        cancelButtonText: 'Cancelar',
-        icon: 'warning',
-      })
-    : confirm('Esto desactiva triggers legacy incompatibles. ¿Continuar?');
-
-  if (!confirmed) {
-    return;
-  }
-
-  showMessage('pagoStatus', 'Reparando base de datos...');
-
-  try {
-    const response = await fetch('/api/db/repair', { method: 'POST' });
-    const data = await response.json();
-
-    if (!response.ok || !data.success) {
-      throw new Error(data.message || 'No se pudo reparar la base de datos.');
-    }
-
-    const stepsText = Array.isArray(data.steps) && data.steps.length
-      ? data.steps.map((step) => `${step.table}: ${step.action}`).join('<br>')
-      : 'Sin pasos reportados.';
-
-    showMessage('pagoStatus', 'Base de datos reparada correctamente.');
-    if (typeof notify !== 'undefined') {
-      await Swal.fire({
-        icon: 'success',
-        title: 'BD reparada',
-        html: `${data.message}<hr class="my-3 border-slate-200">${stepsText}`,
-        confirmButtonText: 'Aceptar',
-      });
-    }
-  } catch (error) {
-    console.error('Error en repairDatabase:', error);
-    showMessage('pagoStatus', error.message, true);
-    if (typeof notify !== 'undefined') {
-      await notify.error('No se pudo reparar la BD', error.message);
-    }
-  }
-}
-
+// ==================== Utilidades ====================
 function currency(value) {
-  const number = Number(value || 0);
+  const number = Number(value ?? 0);
   return number.toLocaleString('es-MX', { style: 'currency', currency: 'MXN' });
 }
 
 function toText(value) {
-  if (value === null || value === undefined || value === '') {
-    return '-';
-  }
-  return String(value);
+  return value == null || value === '' ? '-' : String(value);
 }
 
-function getHistorialNombre(row) {
-  const nombre = row?.Nombre;
-  if (typeof nombre === 'string' && nombre.trim() && nombre.trim() !== '0') {
-    return nombre.trim();
-  }
-
-  if (typeof nombre === 'number' && nombre !== 0) {
-    return String(nombre);
-  }
-
-  if (typeof row?.Contribuyente === 'string' && row.Contribuyente.trim() && row.Contribuyente.trim() !== '0') {
-    return row.Contribuyente.trim();
-  }
-
-  return '-';
-}
-
-function fieldLabelFromKey(key) {
-  return String(key || '')
-    .replace(/([a-z])([A-Z])/g, '$1 $2')
-    .replace(/_/g, ' ')
-    .trim();
+function formatDate(value) {
+  if (!value) return '-';
+  const date = new Date(value);
+  return isNaN(date.getTime()) ? String(value) : new Intl.DateTimeFormat('es-MX', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric'
+  }).format(date);
 }
 
 function escapeHtml(value) {
@@ -127,15 +35,11 @@ function escapeHtml(value) {
     .replace(/'/g, '&#39;');
 }
 
-function formatDate(value) {
-  if (!value) return '-';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return String(value);
-  return new Intl.DateTimeFormat('es-MX', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-  }).format(date);
+function fieldLabelFromKey(key) {
+  return String(key ?? '')
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/_/g, ' ')
+    .trim();
 }
 
 function showMessage(elementId, message, isError = false) {
@@ -147,21 +51,15 @@ function showMessage(elementId, message, isError = false) {
 
 async function parseApiResponse(response) {
   const contentType = (response.headers.get('content-type') || '').toLowerCase();
-
   if (contentType.includes('application/json')) {
     return { isJson: true, data: await response.json() };
   }
-
-  const raw = await response.text();
-  return { isJson: false, raw };
+  return { isJson: false, raw: await response.text() };
 }
 
+// ==================== Contribuyente helpers ====================
 function getContribuyenteName(row) {
-  return (
-    row.NombreCompleto ||
-    [row.Nombre, row.ApellidoPaterno, row.ApellidoMaterno].filter(Boolean).join(' ') ||
-    'Sin nombre'
-  );
+  return row.NombreCompleto || [row.Nombre, row.ApellidoPaterno, row.ApellidoMaterno].filter(Boolean).join(' ') || 'Sin nombre';
 }
 
 function getTipoPersona(row) {
@@ -177,42 +75,170 @@ function buildUbicacion(row) {
 }
 
 function buildReferencias(row) {
-  if (!row.Cruce1 && !row.Cruce2) return '-';
-  return `Entre ${toText(row.Cruce1)} y ${toText(row.Cruce2)}`;
+  return row.Cruce1 || row.Cruce2 ? `Entre ${toText(row.Cruce1)} y ${toText(row.Cruce2)}` : '-';
 }
 
-function openModule(moduleName) {
-  const modules = {
-    busqueda: document.getElementById('modBusqueda'),
-    alta: document.getElementById('modAlta'),
-    pagos: document.getElementById('modPagos'),
-    historial: document.getElementById('modHistorial'),
-  };
-
-  const tabs = {
-    busqueda: document.getElementById('tabBusqueda'),
-    alta: document.getElementById('tabAlta'),
-    pagos: document.getElementById('tabPagos'),
-    historial: document.getElementById('tabHistorial'),
-  };
-
-  Object.keys(modules).forEach((key) => {
-    if (key === moduleName) {
-      modules[key].classList.remove('hidden');
-      tabs[key].classList.remove('bg-slate-100', 'text-slate-700');
-      tabs[key].classList.add('bg-teal-700', 'text-white');
-    } else {
-      modules[key].classList.add('hidden');
-      tabs[key].classList.add('bg-slate-100', 'text-slate-700');
-      tabs[key].classList.remove('bg-teal-700', 'text-white');
-    }
-  });
+function getHistorialNombre(row) {
+  const nombre = row?.Nombre;
+  if (typeof nombre === 'string' && nombre.trim() && nombre.trim() !== '0') return nombre.trim();
+  if (typeof nombre === 'number' && nombre !== 0) return String(nombre);
+  if (row?.Contribuyente && typeof row.Contribuyente === 'string' && row.Contribuyente.trim() && row.Contribuyente.trim() !== '0') {
+    return row.Contribuyente.trim();
+  }
+  return '-';
 }
 
+// ==================== Adeudos helpers ====================
+function getAdeudoImporte(row) {
+  const base = Number(row.TotalAdeudo ?? row.ImporteBase ?? row.Importe ?? row.Total ?? row.Saldo ?? row.SaldoActual ?? row.Monto ?? 0);
+  const recargos = Number(row.Recargos ?? row.ImporteRecargo ?? 0);
+  if (Number.isFinite(Number(row.TotalAdeudo))) return Number(row.TotalAdeudo ?? 0);
+  return base + recargos;
+}
+
+function getAdeudoCuenta(row) {
+  return row.CuentaDepto ?? row.NumeroLicencia ?? row.CuentaOLicencia ?? '-';
+}
+
+function getAdeudoConcepto(row) {
+  return row.Concepto ?? row.Descripcion ?? row.ConceptoAdeudo ?? row.Tipo ?? row.Clave ?? 'Adeudo';
+}
+
+function getAdeudoContribuyente(row) {
+  return row.NombreCompleto ?? row.Contribuyente ?? row.Nombre ?? 'Sin nombre';
+}
+
+// ==================== Renderers ====================
+function renderContribuyentes(rows) {
+  const tbody = document.getElementById('tblContribuyentes');
+  if (!tbody) return;
+
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="5" class="px-3 py-3 text-slate-500">Sin resultados.</td></tr>';
+    updateDetalleContribuyente(null);
+    return;
+  }
+
+  tbody.innerHTML = rows.map((row, index) => `
+    <tr class="border-b border-slate-100">
+      <td class="px-3 py-2">${toText(row.IdContribuyente)}</td>
+      <td class="px-3 py-2">${toText(row.RFC)}</td>
+      <td class="px-3 py-2">${getContribuyenteName(row)}</td>
+      <td class="px-3 py-2">${getTipoPersona(row)}</td>
+      <td class="px-3 py-2 flex flex-wrap gap-2">
+        <button class="px-2 py-1 rounded bg-slate-200 text-slate-800" onclick="verDetalleBusqueda(${index})">Ver ficha</button>
+        <button class="px-2 py-1 rounded bg-indigo-700 text-white" onclick="irAHistorialDesdeBusqueda(${index})">Historial</button>
+        <button class="px-2 py-1 rounded bg-slate-900 text-white" onclick="seleccionarContribuyenteDesdeBusqueda(${index})">Seleccionar</button>
+      </td>
+    </tr>
+  `).join('');
+
+  currentSelectedRow = rows[0];
+  updateDetalleContribuyente(currentSelectedRow);
+}
+
+function renderAdeudos(rows) {
+  const tbody = document.getElementById('tblAdeudos');
+  if (!tbody) return;
+
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="9" class="px-3 py-3 text-slate-500">Sin adeudos.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = rows.map((row, index) => {
+    const contribuyente = getAdeudoContribuyente(row);
+    const cuentaDepto = getAdeudoCuenta(row);
+    const concepto = row.Concepto ?? '-';
+    const descripcion = row.ConceptoAdeudo ?? row.Descripcion ?? row.Tipo ?? row.Clave ?? 'Adeudo';
+    const importeBase = Number(row.ImporteBase ?? row.Importe ?? 0);
+    const recargos = Number(row.Recargos ?? row.ImporteRecargo ?? 0);
+    const total = getAdeudoImporte(row);
+    return `
+      <tr class="border-b border-slate-100">
+        <td class="px-3 py-2"><input type="checkbox" class="adeudo-check" data-index="${index}" checked></td>
+        <td class="px-3 py-2">${contribuyente}</td>
+        <td class="px-3 py-2">${cuentaDepto}</td>
+        <td class="px-3 py-2">${concepto}</td>
+        <td class="px-3 py-2">${descripcion}</td>
+        <td class="px-3 py-2">${currency(importeBase)}</td>
+        <td class="px-3 py-2">${currency(recargos)}</td>
+        <td class="px-3 py-2">${currency(total)}</td>
+        <td class="px-3 py-2">${formatDate(row.FechaVence)}</td>
+      </tr>
+    `;
+  }).join('');
+}
+
+function renderHistorialPagos(rows) {
+  const tbody = document.getElementById('tblHistorialPagos');
+  if (!tbody) return;
+
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="10" class="px-3 py-3 text-slate-500">Sin pagos para los filtros capturados.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = rows.map((row, index) => {
+    const descripcion = row.Descripcion ?? row.Concepto ?? '-';
+    return `
+      <tr class="border-b border-slate-100">
+        <td class="px-3 py-2">${toText(row.Recibo)}</td>
+        <td class="px-3 py-2">${toText(row.CuentaDepto)}</td>
+        <td class="px-3 py-2">${toText(getHistorialNombre(row))}</td>
+        <td class="px-3 py-2">${toText(row.Departamento)}</td>
+        <td class="px-3 py-2">${toText(descripcion)}</td>
+        <td class="px-3 py-2">${currency(row.Importe)}</td>
+        <td class="px-3 py-2">${formatDate(row.FechaPago)}</td>
+        <td class="px-3 py-2">${toText(row.Caja)}</td>
+        <td class="px-3 py-2">${toText(row.Estado)}</td>
+        <td class="px-3 py-2">
+          <div class="flex gap-2">
+            <button class="px-2 py-1 rounded bg-slate-200 text-slate-800" onclick="verDetallePagoHistorial(${index})">Detalle</button>
+            <button class="px-2 py-1 rounded bg-indigo-700 text-white" onclick="imprimirPagoHistorial(${index})">Imprimir</button>
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+function renderPagoDetalleGrid(row) {
+  const container = document.getElementById('pagoDetalleGrid');
+  if (!container) return;
+
+  const preferredOrder = [
+    'Recibo', 'CuentaDepto', 'Nombre', 'Contribuyente', 'Departamento',
+    'DepartamentoDescripcion', 'Concepto', 'Descripcion', 'Importe', 'FechaPago',
+    'FechaVence', 'Estado', 'Caja', 'ClaveUsuario', 'Direccion', 'Colonia'
+  ];
+
+  const keys = Object.keys(row ?? {});
+  const ordered = [
+    ...preferredOrder.filter(k => keys.includes(k)),
+    ...keys.filter(k => !preferredOrder.includes(k))
+  ];
+
+  container.innerHTML = ordered.map(key => {
+    const rawValue = key === 'Nombre' ? getHistorialNombre(row) : row[key];
+    let value;
+    if (key === 'Importe') value = currency(rawValue);
+    else if (key.toLowerCase().includes('fecha')) value = formatDate(rawValue);
+    else value = toText(rawValue);
+    return `
+      <div class="rounded-xl border border-slate-200 p-3">
+        <p class="text-xs font-bold uppercase tracking-wide text-slate-500">${fieldLabelFromKey(key)}</p>
+        <p class="mt-1 text-sm text-slate-900 break-words">${escapeHtml(value)}</p>
+      </div>
+    `;
+  }).join('');
+}
+
+// ==================== Detalle contribuyente ====================
 function updateDetalleContribuyente(row) {
   const panel = document.getElementById('detalleContribuyente');
   if (!row) {
-    panel.classList.add('hidden');
+    panel?.classList.add('hidden');
     return;
   }
 
@@ -237,180 +263,93 @@ function updateDetalleContribuyente(row) {
   document.getElementById('detIdSistema').textContent = toText(row.IdSistema);
 }
 
-function getAdeudoId(row) {
-  return row.IdAdeudo || row.AdeudoId || row.Id || row.Folio || '';
+// ==================== Módulos y tabs ====================
+function openModule(moduleName) {
+  const modules = {
+    busqueda: document.getElementById('modBusqueda'),
+    alta: document.getElementById('modAlta'),
+    pagos: document.getElementById('modPagos'),
+    historial: document.getElementById('modHistorial')
+  };
+  const tabs = {
+    busqueda: document.getElementById('tabBusqueda'),
+    alta: document.getElementById('tabAlta'),
+    pagos: document.getElementById('tabPagos'),
+    historial: document.getElementById('tabHistorial')
+  };
+
+  Object.keys(modules).forEach(key => {
+    const isActive = key === moduleName;
+    modules[key]?.classList.toggle('hidden', !isActive);
+    if (tabs[key]) {
+      tabs[key].classList.toggle('bg-slate-100', !isActive);
+      tabs[key].classList.toggle('text-slate-700', !isActive);
+      tabs[key].classList.toggle('bg-teal-700', isActive);
+      tabs[key].classList.toggle('text-white', isActive);
+    }
+  });
 }
 
-function getAdeudoImporte(row) {
-  const base = Number(row.TotalAdeudo || row.ImporteBase || row.Importe || row.Total || row.Saldo || row.SaldoActual || row.Monto || 0);
-  const recargos = Number(row.Recargos || row.ImporteRecargo || 0);
-  if (Number.isFinite(Number(row.TotalAdeudo))) {
-    return Number(row.TotalAdeudo || 0);
+// ==================== Diálogos ====================
+async function showAboutDialog() {
+  const html = `
+    <div class="text-left space-y-2">
+      <p class="font-semibold text-slate-900">Tauro Web</p>
+      <p class="text-sm text-slate-600">Módulo de contribuyentes, adeudos e historial de pagos.</p>
+      <p class="text-sm text-slate-600">Incluye una reparación compatible de BD para equipos con triggers legacy desactualizados.</p>
+      <div class="pt-2 text-sm text-slate-500">
+        <p class="font-semibold text-slate-700">Créditos</p>
+        <p>Desarrollo y soporte: Eduardo Isaias Parra Marquez<br>Carlos Alonso Delgado Murillo</p>
+      </div>
+    </div>
+  `;
+  if (typeof Swal !== 'undefined') {
+    await Swal.fire({ title: 'Acerca de', html, icon: 'info', confirmButtonText: 'Cerrar' });
+  } else {
+    alert('Tauro Web\n\nMódulo de contribuyentes, adeudos e historial de pagos.\n\nCréditos: Eduardo Isaias Parra Marquez (GitHub Copilot)');
   }
-  return base + recargos;
 }
 
-function getAdeudoContribuyente(row) {
-  return row.NombreCompleto || row.Contribuyente || row.Nombre || 'Sin nombre';
-}
+async function repairDatabase() {
+  const confirmed = typeof notify !== 'undefined'
+    ? await notify.confirm({
+        title: 'Reparar base de datos',
+        text: 'Esto desactiva triggers legacy incompatibles para que el flujo de pagos funcione en este equipo.',
+        confirmButtonText: 'Sí, reparar',
+        cancelButtonText: 'Cancelar',
+        icon: 'warning'
+      })
+    : confirm('Esto desactiva triggers legacy incompatibles. ¿Continuar?');
 
-function getAdeudoCuenta(row) {
-  return row.CuentaDepto || row.NumeroLicencia || row.CuentaOLicencia || '-';
-}
+  if (!confirmed) return;
 
-function getAdeudoConcepto(row) {
-  return row.Concepto || row.Descripcion || row.ConceptoAdeudo || row.Tipo || row.Clave || 'Adeudo';
-}
+  showMessage('pagoStatus', 'Reparando base de datos...');
+  try {
+    const response = await fetch('/api/db/repair', { method: 'POST' });
+    const data = await response.json();
+    if (!response.ok || !data.success) throw new Error(data.message || 'No se pudo reparar la base de datos.');
 
-function renderContribuyentes(rows) {
-  const tbody = document.getElementById('tblContribuyentes');
-  if (!tbody) return;
+    const stepsText = Array.isArray(data.steps) && data.steps.length
+      ? data.steps.map(step => `${step.table}: ${step.action}`).join('<br>')
+      : 'Sin pasos reportados.';
 
-  if (!rows.length) {
-    tbody.innerHTML = '<tr><td colspan="5" class="px-3 py-3 text-slate-500">Sin resultados.</td></tr>';
-    updateDetalleContribuyente(null);
-    return;
+    showMessage('pagoStatus', 'Base de datos reparada correctamente.');
+    if (typeof Swal !== 'undefined') {
+      await Swal.fire({
+        icon: 'success',
+        title: 'BD reparada',
+        html: `${data.message}<hr class="my-3 border-slate-200">${stepsText}`,
+        confirmButtonText: 'Aceptar'
+      });
+    }
+  } catch (error) {
+    console.error('Error en repairDatabase:', error);
+    showMessage('pagoStatus', error.message, true);
+    if (typeof notify !== 'undefined') await notify.error('No se pudo reparar la BD', error.message);
   }
-
-  tbody.innerHTML = rows
-    .map((row, index) => {
-      const tipo = getTipoPersona(row);
-      return `
-        <tr class="border-b border-slate-100">
-          <td class="px-3 py-2">${row.IdContribuyente || ''}</td>
-          <td class="px-3 py-2">${row.RFC || ''}</td>
-          <td class="px-3 py-2">${getContribuyenteName(row)}</td>
-          <td class="px-3 py-2">${tipo}</td>
-          <td class="px-3 py-2 flex flex-wrap gap-2">
-            <button class="px-2 py-1 rounded bg-slate-200 text-slate-800" onclick="verDetalleBusqueda(${index})">Ver ficha</button>
-            <button class="px-2 py-1 rounded bg-indigo-700 text-white" onclick="irAHistorialDesdeBusqueda(${index})">Historial</button>
-            <button class="px-2 py-1 rounded bg-slate-900 text-white" onclick="seleccionarContribuyenteDesdeBusqueda(${index})">Seleccionar</button>
-          </td>
-        </tr>
-      `;
-    })
-    .join('');
-
-  currentSelectedRow = rows[0];
-  updateDetalleContribuyente(currentSelectedRow);
 }
 
-function renderAdeudos(rows) {
-  const tbody = document.getElementById('tblAdeudos');
-  if (!tbody) return;
-
-  if (!rows.length) {
-    tbody.innerHTML = '<tr><td colspan="9" class="px-3 py-3 text-slate-500">Sin adeudos.</td></tr>';
-    return;
-  }
-
-  tbody.innerHTML = rows
-    .map((row, index) => {
-      const contribuyente = getAdeudoContribuyente(row);
-      const cuentaDepto = getAdeudoCuenta(row);
-      const concepto = row.Concepto || '-';
-      const descripcion = row.ConceptoAdeudo || row.Descripcion || row.Tipo || row.Clave || 'Adeudo';
-      const importeBase = Number(row.ImporteBase || row.Importe || 0);
-      const recargos = Number(row.Recargos || row.ImporteRecargo || 0);
-      const total = getAdeudoImporte(row);
-      return `
-        <tr class="border-b border-slate-100">
-          <td class="px-3 py-2">
-            <input type="checkbox" class="adeudo-check" data-index="${index}" checked>
-          </td>
-          <td class="px-3 py-2">${contribuyente}</td>
-          <td class="px-3 py-2">${cuentaDepto}</td>
-          <td class="px-3 py-2">${concepto}</td>
-          <td class="px-3 py-2">${descripcion}</td>
-          <td class="px-3 py-2">${currency(importeBase)}</td>
-          <td class="px-3 py-2">${currency(recargos)}</td>
-          <td class="px-3 py-2">${currency(total)}</td>
-          <td class="px-3 py-2">${formatDate(row.FechaVence)}</td>
-        </tr>
-      `;
-    })
-    .join('');
-}
-
-function renderHistorialPagos(rows) {
-  const tbody = document.getElementById('tblHistorialPagos');
-  if (!tbody) return;
-
-  if (!rows.length) {
-    tbody.innerHTML = '<tr><td colspan="10" class="px-3 py-3 text-slate-500">Sin pagos para los filtros capturados.</td></tr>';
-    return;
-  }
-
-  tbody.innerHTML = rows
-    .map((row, index) => {
-      const descripcion = row.Descripcion || row.Concepto || '-';
-      return `
-        <tr class="border-b border-slate-100">
-          <td class="px-3 py-2">${toText(row.Recibo)}</td>
-          <td class="px-3 py-2">${toText(row.CuentaDepto)}</td>
-          <td class="px-3 py-2">${toText(getHistorialNombre(row))}</td>
-          <td class="px-3 py-2">${toText(row.Departamento)}</td>
-          <td class="px-3 py-2">${toText(descripcion)}</td>
-          <td class="px-3 py-2">${currency(row.Importe)}</td>
-          <td class="px-3 py-2">${formatDate(row.FechaPago)}</td>
-          <td class="px-3 py-2">${toText(row.Caja)}</td>
-          <td class="px-3 py-2">${toText(row.Estado)}</td>
-          <td class="px-3 py-2">
-            <div class="flex gap-2">
-              <button class="px-2 py-1 rounded bg-slate-200 text-slate-800" onclick="verDetallePagoHistorial(${index})">Detalle</button>
-              <button class="px-2 py-1 rounded bg-indigo-700 text-white" onclick="imprimirPagoHistorial(${index})">Imprimir</button>
-            </div>
-          </td>
-        </tr>
-      `;
-    })
-    .join('');
-}
-
-function renderPagoDetalleGrid(row) {
-  const container = document.getElementById('pagoDetalleGrid');
-  if (!container) return;
-
-  const preferredOrder = [
-    'Recibo',
-    'CuentaDepto',
-    'Nombre',
-    'Contribuyente',
-    'Departamento',
-    'DepartamentoDescripcion',
-    'Concepto',
-    'Descripcion',
-    'Importe',
-    'FechaPago',
-    'FechaVence',
-    'Estado',
-    'Caja',
-    'ClaveUsuario',
-    'Direccion',
-    'Colonia',
-  ];
-
-  const keys = Object.keys(row || {});
-  const ordered = [
-    ...preferredOrder.filter((k) => keys.includes(k)),
-    ...keys.filter((k) => !preferredOrder.includes(k)),
-  ];
-
-  container.innerHTML = ordered
-    .map((key) => {
-      const rawValue = key === 'Nombre' ? getHistorialNombre(row) : row[key];
-      const value =
-        key === 'Importe' ? currency(rawValue) : (key.toLowerCase().includes('fecha') ? formatDate(rawValue) : toText(rawValue));
-      return `
-        <div class="rounded-xl border border-slate-200 p-3">
-          <p class="text-xs font-bold uppercase tracking-wide text-slate-500">${fieldLabelFromKey(key)}</p>
-          <p class="mt-1 text-sm text-slate-900 break-words">${escapeHtml(value)}</p>
-        </div>
-      `;
-    })
-    .join('');
-}
-
+// ==================== Pago detalle (modal) ====================
 function abrirDetallePago(row) {
   const modal = document.getElementById('pagoDetalleModal');
   if (!modal || !row) return;
@@ -422,51 +361,45 @@ function abrirDetallePago(row) {
 
 function cerrarDetallePago() {
   const modal = document.getElementById('pagoDetalleModal');
-  if (!modal) return;
-  modal.classList.add('hidden');
-  modal.classList.remove('flex');
+  modal?.classList.add('hidden');
+  modal?.classList.remove('flex');
 }
 
 function verDetallePagoHistorial(index) {
   const row = currentHistorialPagos[index];
-  if (!row) return;
-  abrirDetallePago(row);
+  if (row) abrirDetallePago(row);
 }
 
+// ==================== Impresión ====================
 function buildPrintablePagoHtml(row) {
-  const fields = Object.entries(row || {})
-    .map(([key, value]) => {
-      const formatted = key === 'Importe' ? currency(value) : (key.toLowerCase().includes('fecha') ? formatDate(value) : toText(value));
-      const safeLabel = escapeHtml(fieldLabelFromKey(key));
-      const safeValue = escapeHtml(formatted);
-      return `<tr><td style="padding:8px;border:1px solid #d1d5db;font-weight:600;background:#f8fafc;">${safeLabel}</td><td style="padding:8px;border:1px solid #d1d5db;">${safeValue}</td></tr>`;
-    })
-    .join('');
+  const fields = Object.entries(row ?? {}).map(([key, value]) => {
+    let formatted;
+    if (key === 'Importe') formatted = currency(value);
+    else if (key.toLowerCase().includes('fecha')) formatted = formatDate(value);
+    else formatted = toText(value);
+    const safeLabel = escapeHtml(fieldLabelFromKey(key));
+    const safeValue = escapeHtml(formatted);
+    return `<tr><td style="padding:8px;border:1px solid #d1d5db;font-weight:600;background:#f8fafc;">${safeLabel}</td><td style="padding:8px;border:1px solid #d1d5db;">${safeValue}</td></tr>`;
+  }).join('');
 
-  return `
-    <!doctype html>
-    <html lang="es">
-      <head>
-        <meta charset="UTF-8">
-        <title>Detalle de Pago</title>
-      </head>
-      <body style="font-family:Arial,sans-serif;padding:20px;color:#0f172a;">
-        <h1 style="margin:0 0 8px 0;font-size:20px;">Detalle de Pago</h1>
-        <p style="margin:0 0 16px 0;color:#334155;">Generado el ${escapeHtml(new Date().toLocaleString('es-MX'))}</p>
-        <table style="width:100%;border-collapse:collapse;font-size:13px;">${fields}</table>
-      </body>
-    </html>
-  `;
+  return `<!DOCTYPE html>
+<html lang="es">
+<head><meta charset="UTF-8"><title>Detalle de Pago</title></head>
+<body style="font-family:Arial,sans-serif;padding:20px;color:#0f172a;">
+  <h1 style="margin:0 0 8px 0;font-size:20px;">Detalle de Pago</h1>
+  <p style="margin:0 0 16px 0;color:#334155;">Generado el ${escapeHtml(new Date().toLocaleString('es-MX'))}</p>
+  <table style="width:100%;border-collapse:collapse;font-size:13px;">${fields}</table>
+</body>
+</html>`;
 }
 
 function imprimirPago(row) {
   if (!row) return;
   const printWindow = window.open('', '_blank', 'width=900,height=700');
   if (!printWindow) {
-    showMessage('historialStatus', 'No se pudo abrir la ventana de impresion. Verifica el bloqueador de ventanas.', true);
+    showMessage('historialStatus', 'No se pudo abrir la ventana de impresión. Verifica el bloqueador de ventanas.', true);
     return;
   }
-
   printWindow.document.open();
   printWindow.document.write(buildPrintablePagoHtml(row));
   printWindow.document.close();
@@ -476,8 +409,7 @@ function imprimirPago(row) {
 
 function imprimirPagoHistorial(index) {
   const row = currentHistorialPagos[index];
-  if (!row) return;
-  imprimirPago(row);
+  if (row) imprimirPago(row);
 }
 
 function imprimirDetallePagoActual() {
@@ -490,104 +422,45 @@ function imprimirDetallePagoActual() {
 
 async function obtenerPagoPorRecibo(recibo) {
   if (!recibo) return null;
-
-  const params = new URLSearchParams();
-  params.set('recibo', recibo);
-  params.set('limit', '1');
-
-  const response = await fetch(`/api/contribuyentes/historial-pagos?${params.toString()}`);
+  const response = await fetch(`/api/contribuyentes/historial-pagos?recibo=${encodeURIComponent(recibo)}&limit=1`);
   const parsed = await parseApiResponse(response);
-
-  if (!parsed.isJson) {
-    throw new Error('La API devolvio HTML al consultar el recibo.');
-  }
-
-  if (!response.ok || !parsed.data.success) {
-    throw new Error(parsed.data.message || 'No se pudo obtener el recibo para imprimir.');
-  }
-
-  return (parsed.data.data || [])[0] || null;
+  if (!parsed.isJson) throw new Error('La API devolvió HTML al consultar el recibo.');
+  if (!response.ok || !parsed.data.success) throw new Error(parsed.data.message || 'No se pudo obtener el recibo para imprimir.');
+  return (parsed.data.data ?? [])[0] ?? null;
 }
 
 async function imprimirReciboDePago(recibo) {
   const pago = await obtenerPagoPorRecibo(recibo);
-  if (!pago) {
-    throw new Error('No se encontró el recibo para imprimir.');
-  }
-
+  if (!pago) throw new Error('No se encontró el recibo para imprimir.');
   imprimirPago(pago);
 }
 
+// ==================== Búsqueda y selección ====================
 async function buscarContribuyentes() {
   const term = document.getElementById('searchTerm').value.trim();
-
   if (!term) {
     showMessage('searchStatus', 'Debes capturar un RFC o nombre antes de buscar.', true);
     return;
   }
-
   showMessage('searchStatus', 'Buscando...');
-
   try {
     const response = await fetch(`/api/contribuyentes?term=${encodeURIComponent(term)}`);
     const data = await response.json();
-
-    if (!response.ok || !data.success) {
-      throw new Error(data.message || 'No fue posible buscar contribuyentes.');
-    }
-
-    currentSearchResults = data.data || [];
+    if (!response.ok || !data.success) throw new Error(data.message || 'No fue posible buscar contribuyentes.');
+    currentSearchResults = data.data ?? [];
     renderContribuyentes(currentSearchResults);
-    showMessage('searchStatus', `Resultados encontrados: ${data.total || 0}`);
+    showMessage('searchStatus', `Resultados encontrados: ${data.total ?? 0}`);
   } catch (error) {
     showMessage('searchStatus', error.message, true);
   }
 }
 
-async function buscarAdeudosContribuyente() {
-  const term = document.getElementById('adeudosTermino').value.trim();
-
-  if (!term) {
-    showMessage('pagoStatus', 'Debes capturar un nombre para buscar adeudos.', true);
-    return;
-  }
-
-  showMessage('pagoStatus', 'Buscando adeudos por nombre...');
-
-  try {
-    const response = await fetch(`/api/contribuyentes/adeudos/buscar?term=${encodeURIComponent(term)}`);
-    const data = await response.json();
-
-    if (!response.ok || !data.success) {
-      throw new Error(data.message || 'No fue posible buscar adeudos.');
-    }
-
-    currentAdeudos = data.data || [];
-    renderAdeudos(currentAdeudos);
-
-    const uniqueIds = [...new Set(currentAdeudos.map((row) => Number(row.IdContribuyente)).filter(Boolean))];
-    if (uniqueIds.length === 1) {
-      currentContribuyenteId = uniqueIds[0];
-      document.getElementById('adeudosIdContribuyente').value = String(currentContribuyenteId);
-    } else {
-      currentContribuyenteId = null;
-      document.getElementById('adeudosIdContribuyente').value = '';
-    }
-
-    const total = Number(data.totalAdeudo || 0);
-    document.getElementById('adeudosTotal').textContent = `Total adeudos: ${currency(total)}`;
-    showMessage('pagoStatus', `Adeudos encontrados: ${data.total || 0}`);
-    openModule('pagos');
-  } catch (error) {
-    showMessage('pagoStatus', error.message, true);
-  }
-}
-
 function verDetalleBusqueda(index) {
   const row = currentSearchResults[index];
-  if (!row) return;
-  currentSelectedRow = row;
-  updateDetalleContribuyente(row);
+  if (row) {
+    currentSelectedRow = row;
+    updateDetalleContribuyente(row);
+  }
 }
 
 async function seleccionarContribuyenteYConsultar(idContribuyente) {
@@ -600,12 +473,11 @@ async function seleccionarContribuyenteYConsultar(idContribuyente) {
 
 async function seleccionarContribuyenteYConsultarHistorial(idContribuyente) {
   currentContribuyenteId = Number(idContribuyente);
-  document.getElementById('histCuentaDepto').value = '';
-  document.getElementById('histRecibo').value = '';
-  document.getElementById('histTermino').value = '';
-  document.getElementById('histEstado').value = '';
-  document.getElementById('histFechaInicio').value = '';
-  document.getElementById('histFechaFin').value = '';
+  // Limpiar filtros del historial
+  ['histCuentaDepto', 'histRecibo', 'histTermino', 'histEstado', 'histFechaInicio', 'histFechaFin'].forEach(id => {
+    const field = document.getElementById(id);
+    if (field) field.value = '';
+  });
   openModule('historial');
   showMessage('historialStatus', `Consultando historial para contribuyente: ${currentContribuyenteId}`);
   await consultarHistorialPagos(true);
@@ -619,24 +491,6 @@ async function seleccionarContribuyenteDesdeBusqueda(index) {
   await seleccionarContribuyenteYConsultar(row.IdContribuyente);
 }
 
-async function seleccionarDesdeDetalle() {
-  if (!currentSelectedRow || !currentSelectedRow.IdContribuyente) {
-    showMessage('searchStatus', 'Selecciona primero un contribuyente de la busqueda.', true);
-    return;
-  }
-
-  await seleccionarContribuyenteYConsultar(currentSelectedRow.IdContribuyente);
-}
-
-async function seleccionarHistorialDesdeDetalle() {
-  if (!currentSelectedRow || !currentSelectedRow.IdContribuyente) {
-    showMessage('searchStatus', 'Selecciona primero un contribuyente de la busqueda.', true);
-    return;
-  }
-
-  await seleccionarContribuyenteYConsultarHistorial(currentSelectedRow.IdContribuyente);
-}
-
 async function irAHistorialDesdeBusqueda(index) {
   const row = currentSearchResults[index];
   if (!row) return;
@@ -645,72 +499,83 @@ async function irAHistorialDesdeBusqueda(index) {
   await seleccionarContribuyenteYConsultarHistorial(row.IdContribuyente);
 }
 
-async function guardarContribuyente(event) {
-  event.preventDefault();
+async function seleccionarDesdeDetalle() {
+  if (!currentSelectedRow?.IdContribuyente) {
+    showMessage('searchStatus', 'Selecciona primero un contribuyente de la búsqueda.', true);
+    return;
+  }
+  await seleccionarContribuyenteYConsultar(currentSelectedRow.IdContribuyente);
+}
 
-  const formData = new FormData(event.target);
-  const payload = Object.fromEntries(formData.entries());
+async function seleccionarHistorialDesdeDetalle() {
+  if (!currentSelectedRow?.IdContribuyente) {
+    showMessage('searchStatus', 'Selecciona primero un contribuyente de la búsqueda.', true);
+    return;
+  }
+  await seleccionarContribuyenteYConsultarHistorial(currentSelectedRow.IdContribuyente);
+}
 
-  payload.IdContribuyente = Number(payload.IdContribuyente || 0);
-  payload.PersonaMoral = payload.PersonaMoral === '' ? null : Number(payload.PersonaMoral);
-
-  showMessage('altaStatus', 'Guardando contribuyente...');
-
+// ==================== Adeudos y pagos ====================
+async function buscarAdeudosContribuyente() {
+  const term = document.getElementById('adeudosTermino').value.trim();
+  if (!term) {
+    showMessage('pagoStatus', 'Debes capturar un nombre para buscar adeudos.', true);
+    return;
+  }
+  showMessage('pagoStatus', 'Buscando adeudos por nombre...');
   try {
-    const response = await fetch('/api/contribuyentes', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-
+    const response = await fetch(`/api/contribuyentes/adeudos/buscar?term=${encodeURIComponent(term)}`);
     const data = await response.json();
-    if (!response.ok || !data.success) {
-      throw new Error(data.message || 'No fue posible guardar el contribuyente.');
+    if (!response.ok || !data.success) throw new Error(data.message || 'No fue posible buscar adeudos.');
+    currentAdeudos = data.data ?? [];
+    renderAdeudos(currentAdeudos);
+
+    const uniqueIds = [...new Set(currentAdeudos.map(row => Number(row.IdContribuyente)).filter(Boolean))];
+    if (uniqueIds.length === 1) {
+      currentContribuyenteId = uniqueIds[0];
+      document.getElementById('adeudosIdContribuyente').value = String(currentContribuyenteId);
+    } else {
+      currentContribuyenteId = null;
+      document.getElementById('adeudosIdContribuyente').value = '';
     }
 
-    currentContribuyenteId = payload.IdContribuyente;
-    showMessage('altaStatus', 'Contribuyente guardado correctamente.');
-    if (notify) {
-      notify.toast('Contribuyente guardado correctamente.', 'success');
-    }
-    event.target.reset();
+    const total = Number(data.totalAdeudo ?? 0);
+    document.getElementById('adeudosTotal').textContent = `Total adeudos: ${currency(total)}`;
+    showMessage('pagoStatus', `Adeudos encontrados: ${data.total ?? 0}`);
+    openModule('pagos');
   } catch (error) {
-    showMessage('altaStatus', error.message, true);
-    if (notify) {
-      await notify.error('No se pudo guardar', error.message);
-    }
+    showMessage('pagoStatus', error.message, true);
   }
 }
 
 async function consultarAdeudos() {
   const idInput = document.getElementById('adeudosIdContribuyente').value;
   const idContribuyente = Number(idInput || currentContribuyenteId || 0);
-
   if (!idContribuyente) {
-    showMessage('pagoStatus', 'Ingresa un IdContribuyente valido para consultar adeudos.', true);
+    showMessage('pagoStatus', 'Ingresa un IdContribuyente válido para consultar adeudos.', true);
     return;
   }
-
   currentContribuyenteId = idContribuyente;
   showMessage('pagoStatus', 'Consultando adeudos...');
-
   try {
     const response = await fetch(`/api/contribuyentes/${idContribuyente}/adeudos`);
     const data = await response.json();
-
-    if (!response.ok || !data.success) {
-      throw new Error(data.message || 'No fue posible consultar adeudos.');
-    }
-
-    currentAdeudos = data.adeudos || [];
+    if (!response.ok || !data.success) throw new Error(data.message || 'No fue posible consultar adeudos.');
+    currentAdeudos = data.adeudos ?? [];
     renderAdeudos(currentAdeudos);
-
-    const total = Number(data.totalAdeudos || 0);
+    const total = Number(data.totalAdeudos ?? 0);
     document.getElementById('adeudosTotal').textContent = `Total adeudos: ${currency(total)}`;
     showMessage('pagoStatus', `Adeudos cargados: ${currentAdeudos.length}`);
   } catch (error) {
     showMessage('pagoStatus', error.message, true);
   }
+}
+
+function toggleSeleccionTodos() {
+  const checks = Array.from(document.querySelectorAll('.adeudo-check'));
+  if (!checks.length) return;
+  const allChecked = checks.every(c => c.checked);
+  checks.forEach(c => { c.checked = !allChecked; });
 }
 
 async function pagarSeleccionados() {
@@ -721,40 +586,36 @@ async function pagarSeleccionados() {
   }
 
   const checks = Array.from(document.querySelectorAll('.adeudo-check'));
-
-  // Mapear los adeudos para enviar los campos que el backend espera
   const seleccionados = checks
-    .filter((input) => input.checked)
-    .map((input) => {
-      const index = Number(input.dataset.index);
-      const row = currentAdeudos[index];
+    .filter(input => input.checked)
+    .map(input => {
+      const row = currentAdeudos[Number(input.dataset.index)];
       if (!row) return null;
       return {
-        cuentaDepto: row.CuentaDepto || getAdeudoCuenta(row),
-        concepto: row.Concepto || getAdeudoConcepto(row),
-        referencia: row.Referencia || row.ReferenciaPago || row.ReferenciaAdeudo || '',
-        fechaVence: row.FechaVence || row.FechaVence || null,
-        descripcion: row.ConceptoAdeudo || row.Descripcion || getAdeudoConcepto(row),
-        importe: getAdeudoImporte(row),
+        cuentaDepto: row.CuentaDepto ?? getAdeudoCuenta(row),
+        concepto: row.Concepto ?? getAdeudoConcepto(row),
+        referencia: row.Referencia ?? row.ReferenciaPago ?? row.ReferenciaAdeudo ?? '',
+        fechaVence: row.FechaVence ?? null,
+        descripcion: row.ConceptoAdeudo ?? row.Descripcion ?? getAdeudoConcepto(row),
+        importe: getAdeudoImporte(row)
       };
     })
     .filter(Boolean)
-    .filter((item) => Number(item.importe) > 0);
+    .filter(item => Number(item.importe) > 0);
 
   if (!seleccionados.length) {
     showMessage('pagoStatus', 'Selecciona al menos un adeudo con importe positivo.', true);
     return;
   }
 
-  const totalSeleccionado = seleccionados.reduce((total, item) => total + Number(item.importe || 0), 0);
-
+  const totalSeleccionado = seleccionados.reduce((sum, item) => sum + Number(item.importe), 0);
   if (typeof notify !== 'undefined') {
     const confirmed = await notify.confirm({
       title: 'Confirmar pago',
       text: `Se aplicará un pago por ${currency(totalSeleccionado)} en ${seleccionados.length} adeudo(s).`,
       confirmButtonText: 'Sí, pagar',
       cancelButtonText: 'Cancelar',
-      icon: 'question',
+      icon: 'question'
     });
     if (!confirmed) return;
   }
@@ -762,25 +623,20 @@ async function pagarSeleccionados() {
   const payload = {
     adeudos: seleccionados,
     ClaveUsuario: document.getElementById('pagoClaveUsuario')?.value.trim() || 'WEB',
-    Referencia: document.getElementById('pagoReferencia')?.value.trim() || '',
+    Referencia: document.getElementById('pagoReferencia')?.value.trim() || ''
   };
 
   showMessage('pagoStatus', 'Registrando pago...');
-
   try {
     const response = await fetch(`/api/contribuyentes/${idContribuyente}/pagos`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(payload)
     });
-
     const data = await response.json();
+    if (!response.ok || !data.success) throw new Error(data.message || 'No fue posible registrar el pago.');
 
-    if (!response.ok || !data.success) {
-      throw new Error(data.message || 'No fue posible registrar el pago.');
-    }
-
-    const folio = data.recibo || (data.data && data.data.recibo) || 'N/A';
+    const folio = data.recibo ?? data.data?.recibo ?? 'N/A';
     showMessage('pagoStatus', `Pago registrado. Folio: ${folio}`);
 
     if (typeof Swal !== 'undefined') {
@@ -790,45 +646,30 @@ async function pagarSeleccionados() {
         html: `El recibo generado es <strong>${escapeHtml(folio)}</strong>.`,
         showDenyButton: true,
         confirmButtonText: 'Cerrar',
-        denyButtonText: 'Imprimir recibo',
+        denyButtonText: 'Imprimir recibo'
       });
-
       if (result.isDenied) {
         try {
           await imprimirReciboDePago(folio);
         } catch (printError) {
           showMessage('pagoStatus', printError.message, true);
-          if (notify) {
-            await notify.error('No se pudo imprimir', printError.message);
-          }
+          if (notify) await notify.error('No se pudo imprimir', printError.message);
         }
       }
     } else if (typeof notify !== 'undefined') {
       await notify.success('Pago registrado', `Folio de recibo: ${folio}`);
     }
 
-    // Refrescar adeudos
     await consultarAdeudos();
-    if (currentContribuyenteId) {
-      await consultarHistorialPagos();
-    }
+    if (currentContribuyenteId) await consultarHistorialPagos();
   } catch (error) {
     console.error('Error en pagarSeleccionados:', error);
     showMessage('pagoStatus', error.message, true);
-    if (typeof notify !== 'undefined') {
-      await notify.error('Error al pagar', error.message);
-    }
+    if (typeof notify !== 'undefined') await notify.error('Error al pagar', error.message);
   }
 }
 
-// Toggle seleccionar/deseleccionar todos
-function toggleSeleccionTodos() {
-  const checks = Array.from(document.querySelectorAll('.adeudo-check'));
-  if (!checks.length) return;
-  const allChecked = checks.every((c) => c.checked);
-  checks.forEach((c) => { c.checked = !allChecked; });
-}
-
+// ==================== Historial de pagos ====================
 async function consultarHistorialPagos(soloIdContribuyente = false) {
   const idContribuyente = Number(currentContribuyenteId || 0);
   const cuentaDepto = document.getElementById('histCuentaDepto').value.trim();
@@ -839,14 +680,12 @@ async function consultarHistorialPagos(soloIdContribuyente = false) {
   const fechaFin = document.getElementById('histFechaFin').value;
   const limit = Number(document.getElementById('histLimit').value || 100);
 
-  // Si soloIdContribuyente es true, solo validar que haya idContribuyente
   if (soloIdContribuyente) {
     if (!idContribuyente) {
       showMessage('historialStatus', 'No se pudo identificar al contribuyente.', true);
       return;
     }
   } else {
-    // Para búsquedas avanzadas, requiere al menos un filtro adicional
     if (!cuentaDepto && !recibo && !termino && !estado && !fechaInicio && !fechaFin) {
       showMessage('historialStatus', 'Captura al menos un filtro para consultar historial.', true);
       return;
@@ -864,34 +703,49 @@ async function consultarHistorialPagos(soloIdContribuyente = false) {
   if (Number.isFinite(limit)) params.set('limit', String(limit));
 
   showMessage('historialStatus', 'Consultando historial de pagos...');
-
   try {
     const response = await fetch(`/api/contribuyentes/historial-pagos?${params.toString()}`);
     const parsed = await parseApiResponse(response);
-
-    if (!parsed.isJson) {
-      throw new Error(
-        'La API devolvio HTML en lugar de JSON. Verifica que el servidor este reiniciado y que la ruta exista: /api/contribuyentes/historial-pagos.'
-      );
-    }
-
+    if (!parsed.isJson) throw new Error('La API devolvió HTML en lugar de JSON. Verifica que el servidor esté reiniciado y que la ruta exista.');
     const data = parsed.data;
-
-    if (!response.ok || !data.success) {
-      throw new Error(data.message || 'No fue posible consultar historial de pagos.');
-    }
-
-    currentHistorialPagos = data.data || [];
+    if (!response.ok || !data.success) throw new Error(data.message || 'No fue posible consultar historial de pagos.');
+    currentHistorialPagos = data.data ?? [];
     renderHistorialPagos(currentHistorialPagos);
-    showMessage('historialStatus', `Pagos encontrados: ${data.total || 0}`);
+    showMessage('historialStatus', `Pagos encontrados: ${data.total ?? 0}`);
   } catch (error) {
     showMessage('historialStatus', error.message, true);
-    if (notify) {
-      await notify.error('Error en historial', error.message);
-    }
+    if (notify) await notify.error('Error en historial', error.message);
   }
 }
 
+// ==================== Alta contribuyente ====================
+async function guardarContribuyente(event) {
+  event.preventDefault();
+  const formData = new FormData(event.target);
+  const payload = Object.fromEntries(formData.entries());
+  payload.IdContribuyente = Number(payload.IdContribuyente || 0);
+  payload.PersonaMoral = payload.PersonaMoral === '' ? null : Number(payload.PersonaMoral);
+
+  showMessage('altaStatus', 'Guardando contribuyente...');
+  try {
+    const response = await fetch('/api/contribuyentes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await response.json();
+    if (!response.ok || !data.success) throw new Error(data.message || 'No fue posible guardar el contribuyente.');
+    currentContribuyenteId = payload.IdContribuyente;
+    showMessage('altaStatus', 'Contribuyente guardado correctamente.');
+    if (notify) notify.toast('Contribuyente guardado correctamente.', 'success');
+    event.target.reset();
+  } catch (error) {
+    showMessage('altaStatus', error.message, true);
+    if (notify) await notify.error('No se pudo guardar', error.message);
+  }
+}
+
+// ==================== Inicialización y eventos ====================
 function setupTabs() {
   document.getElementById('tabBusqueda').addEventListener('click', () => openModule('busqueda'));
   document.getElementById('tabAlta').addEventListener('click', () => openModule('alta'));
@@ -899,38 +753,42 @@ function setupTabs() {
   document.getElementById('tabHistorial').addEventListener('click', () => openModule('historial'));
 }
 
-document.getElementById('btnBuscar').addEventListener('click', buscarContribuyentes);
-document.getElementById('btnSeleccionarDesdeDetalle').addEventListener('click', seleccionarDesdeDetalle);
-document.getElementById('btnHistorialDesdeDetalle').addEventListener('click', seleccionarHistorialDesdeDetalle);
-document.getElementById('formAlta').addEventListener('submit', guardarContribuyente);
-document.getElementById('btnBuscarAdeudosContribuyente').addEventListener('click', buscarAdeudosContribuyente);
-document.getElementById('btnConsultarAdeudos').addEventListener('click', consultarAdeudos);
-document.getElementById('btnPagar').addEventListener('click', pagarSeleccionados);
-document.getElementById('btnToggleSeleccion')?.addEventListener('click', toggleSeleccionTodos);
-document.getElementById('btnAcercaDe')?.addEventListener('click', showAboutDialog);
-document.getElementById('btnRepararBD')?.addEventListener('click', repairDatabase);
-document.getElementById('btnHistorialPagos').addEventListener('click', consultarHistorialPagos);
-document.getElementById('btnCerrarDetallePago').addEventListener('click', cerrarDetallePago);
-document.getElementById('btnImprimirDetallePago').addEventListener('click', imprimirDetallePagoActual);
+function bindEvents() {
+  document.getElementById('btnBuscar')?.addEventListener('click', buscarContribuyentes);
+  document.getElementById('btnSeleccionarDesdeDetalle')?.addEventListener('click', seleccionarDesdeDetalle);
+  document.getElementById('btnHistorialDesdeDetalle')?.addEventListener('click', seleccionarHistorialDesdeDetalle);
+  document.getElementById('formAlta')?.addEventListener('submit', guardarContribuyente);
+  document.getElementById('btnBuscarAdeudosContribuyente')?.addEventListener('click', buscarAdeudosContribuyente);
+  document.getElementById('btnConsultarAdeudos')?.addEventListener('click', consultarAdeudos);
+  document.getElementById('btnPagar')?.addEventListener('click', pagarSeleccionados);
+  document.getElementById('btnToggleSeleccion')?.addEventListener('click', toggleSeleccionTodos);
+  document.getElementById('btnAcercaDe')?.addEventListener('click', showAboutDialog);
+  document.getElementById('btnRepararBD')?.addEventListener('click', repairDatabase);
+  document.getElementById('btnHistorialPagos')?.addEventListener('click', () => consultarHistorialPagos(false));
+  document.getElementById('btnCerrarDetallePago')?.addEventListener('click', cerrarDetallePago);
+  document.getElementById('btnImprimirDetallePago')?.addEventListener('click', imprimirDetallePagoActual);
 
-document.getElementById('pagoDetalleModal').addEventListener('click', (event) => {
-  if (event.target.id === 'pagoDetalleModal') {
-    cerrarDetallePago();
-  }
-});
+  const modal = document.getElementById('pagoDetalleModal');
+  modal?.addEventListener('click', (event) => {
+    if (event.target.id === 'pagoDetalleModal') cerrarDetallePago();
+  });
 
-document.getElementById('searchTerm').addEventListener('keydown', (event) => {
-  if (event.key === 'Enter') {
-    event.preventDefault();
-    buscarContribuyentes();
-  }
-});
+  document.getElementById('searchTerm')?.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      buscarContribuyentes();
+    }
+  });
+}
 
-setupTabs();
-openModule('busqueda');
-
+// Exponer funciones globales necesarias para onclick en HTML
 window.verDetalleBusqueda = verDetalleBusqueda;
 window.seleccionarContribuyenteDesdeBusqueda = seleccionarContribuyenteDesdeBusqueda;
 window.irAHistorialDesdeBusqueda = irAHistorialDesdeBusqueda;
 window.verDetallePagoHistorial = verDetallePagoHistorial;
 window.imprimirPagoHistorial = imprimirPagoHistorial;
+
+// Inicializar
+setupTabs();
+bindEvents();
+openModule('busqueda');

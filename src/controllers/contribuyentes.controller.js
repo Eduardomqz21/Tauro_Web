@@ -2,6 +2,7 @@ const { getConnection, sql } = require('../config/database');
 
 const DB_NAME = 'Ingresos';
 
+// ==================== Utilidades de base de datos ====================
 async function tableExists(pool, schema, table) {
   const result = await pool
     .request()
@@ -12,7 +13,6 @@ async function tableExists(pool, schema, table) {
       FROM [${DB_NAME}].INFORMATION_SCHEMA.TABLES
       WHERE TABLE_SCHEMA = @schemaName AND TABLE_NAME = @tableName
     `);
-
   return result.recordset.length > 0;
 }
 
@@ -26,34 +26,30 @@ async function getTableColumns(pool, schema, table) {
       FROM [${DB_NAME}].INFORMATION_SCHEMA.COLUMNS
       WHERE TABLE_SCHEMA = @schemaName AND TABLE_NAME = @tableName
     `);
-
-  return new Set(result.recordset.map((r) => r.COLUMN_NAME));
+  return new Set(result.recordset.map(r => r.COLUMN_NAME));
 }
 
+// ==================== Helpers de datos ====================
 function parseAmount(value) {
-  if (value === null || value === undefined) {
-    return 0;
-  }
-
+  if (value == null) return 0;
   const n = Number(value);
   return Number.isFinite(n) ? n : 0;
 }
 
 function trimTo(value, len, defaultValue = '') {
-  if (value === null || value === undefined) return defaultValue;
+  if (value == null) return defaultValue;
   const s = String(value).trim();
   if (!s) return defaultValue;
-  if (typeof len === 'number') return s.slice(0, len);
-  return s;
+  return typeof len === 'number' ? s.slice(0, len) : s;
 }
 
 function toDateOnlySql(value) {
   if (!value) return null;
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return null;
-  return date;
+  return Number.isNaN(date.getTime()) ? null : date;
 }
 
+// ==================== Consultas auxiliares ====================
 async function cargarDatosContribuyente(pool, idContribuyente) {
   const result = await pool
     .request()
@@ -61,9 +57,11 @@ async function cargarDatosContribuyente(pool, idContribuyente) {
     .query(`
       SELECT TOP 1
         c.IdContribuyente,
-        COALESCE(NULLIF(LTRIM(RTRIM(c.NombreCompleto)), ''), 
-                 NULLIF(LTRIM(RTRIM(CONCAT(ISNULL(c.Nombre, ''), ' ', ISNULL(c.ApellidoPaterno, ''), ' ', ISNULL(c.ApellidoMaterno, '')))), ''), 
-                 'CONTRIBUYENTE') AS NombreCompleto,
+        COALESCE(
+          NULLIF(LTRIM(RTRIM(c.NombreCompleto)), ''),
+          NULLIF(LTRIM(RTRIM(CONCAT(ISNULL(c.Nombre, ''), ' ', ISNULL(c.ApellidoPaterno, ''), ' ', ISNULL(c.ApellidoMaterno, '')))), ''),
+          'CONTRIBUYENTE'
+        ) AS NombreCompleto,
         c.Nombre,
         c.ApellidoPaterno,
         c.ApellidoMaterno,
@@ -82,7 +80,6 @@ async function cargarDatosContribuyente(pool, idContribuyente) {
       ) l
       WHERE c.IdContribuyente = @idContribuyente;
     `);
-
   return result.recordset[0] || null;
 }
 
@@ -97,7 +94,6 @@ function calculateAdeudoTotal(items) {
       parseAmount(row.SaldoActual) ||
       parseAmount(row.Monto) ||
       parseAmount(row.ImporteRecargo);
-
     return acc + amount;
   }, 0);
 }
@@ -105,7 +101,6 @@ function calculateAdeudoTotal(items) {
 function buildAdeudosContribuyenteQuery(whereClause = '') {
   return `
     SET DATEFORMAT dmy;
-
     SELECT
       c.IdContribuyente,
       c.NombreCompleto,
@@ -128,13 +123,13 @@ function buildAdeudosContribuyenteQuery(whereClause = '') {
   `;
 }
 
+// ==================== Controladores ====================
 async function buscarContribuyentes(req, res) {
   const term = (req.query.term || '').trim();
-
   if (!term) {
     return res.status(400).json({
       success: false,
-      message: 'Debes capturar un RFC o nombre para realizar la busqueda.',
+      message: 'Debes capturar un RFC o nombre para realizar la búsqueda.',
     });
   }
 
@@ -146,39 +141,14 @@ async function buscarContribuyentes(req, res) {
 
     const query = `
       SELECT
-        IdContribuyente,
-        RFC,
-        NombreCompleto,
-        Nombre,
-        ApellidoPaterno,
-        ApellidoMaterno,
-        PersonaMoral,
-        Sexo,
-        RegimenFiscal,
-        Domicilio,
-        Exterior,
-        Interior,
-        Colonia,
-        Cruce1,
-        Cruce2,
-        CP,
-        Ciudad,
-        Municipio,
-        Estado,
-        Pais,
-        Email,
-        TelefonoCasa,
-        TelefonoTrabajo,
-        FechaAlta,
-        FechaModificacion,
-        ClaveUsuario,
-        IdSistema
+        IdContribuyente, RFC, NombreCompleto, Nombre, ApellidoPaterno, ApellidoMaterno,
+        PersonaMoral, Sexo, RegimenFiscal, Domicilio, Exterior, Interior, Colonia,
+        Cruce1, Cruce2, CP, Ciudad, Municipio, Estado, Pais, Email, TelefonoCasa,
+        TelefonoTrabajo, FechaAlta, FechaModificacion, ClaveUsuario, IdSistema
       FROM [${DB_NAME}].[dbo].[PadronContribuyentes]
-      WHERE RFC = @term
-        OR NombreCompleto LIKE @likeTerm
+      WHERE RFC = @term OR NombreCompleto LIKE @likeTerm
       ORDER BY IdContribuyente DESC;
     `;
-
     const result = await request.query(query);
     return res.json({
       success: true,
@@ -192,7 +162,6 @@ async function buscarContribuyentes(req, res) {
 
 async function buscarAdeudosContribuyente(req, res) {
   const term = (req.query.term || req.query.nombre || '').trim();
-
   if (!term) {
     return res.status(400).json({
       success: false,
@@ -204,9 +173,7 @@ async function buscarAdeudosContribuyente(req, res) {
     const pool = await getConnection();
     const request = pool.request();
     request.input('likeTerm', sql.VarChar, `%${term}%`);
-
     const result = await request.query(buildAdeudosContribuyenteQuery('AND c.NombreCompleto LIKE @likeTerm'));
-
     return res.json({
       success: true,
       term,
@@ -260,18 +227,9 @@ async function altaContribuyente(req, res) {
     }
 
     const insertableEntries = Object.entries(payload).filter(([key, value]) => {
-      if (!columns.has(key)) {
-        return false;
-      }
-
-      if (value === undefined || value === null) {
-        return false;
-      }
-
-      if (typeof value === 'string' && value.trim() === '') {
-        return false;
-      }
-
+      if (!columns.has(key)) return false;
+      if (value == null) return false;
+      if (typeof value === 'string' && value.trim() === '') return false;
       return true;
     });
 
@@ -287,7 +245,6 @@ async function altaContribuyente(req, res) {
       const param = `p${index}`;
       colNames.push(`[${key}]`);
       valNames.push(`@${param}`);
-
       if (typeof value === 'number') {
         request.input(param, sql.BigInt, value);
       } else if (typeof value === 'boolean') {
@@ -323,14 +280,12 @@ async function altaContribuyente(req, res) {
 
 async function consultarAdeudos(req, res) {
   const idContribuyente = Number(req.params.id);
-
   if (!Number.isFinite(idContribuyente)) {
-    return res.status(400).json({ success: false, message: 'IdContribuyente invalido.' });
+    return res.status(400).json({ success: false, message: 'IdContribuyente inválido.' });
   }
 
   try {
     const pool = await getConnection();
-
     const adeudosResult = await pool
       .request()
       .input('idContribuyente', sql.BigInt, idContribuyente)
@@ -349,7 +304,6 @@ async function consultarAdeudos(req, res) {
 
 async function obtenerCuentaDeptoContribuyente(req, res) {
   const idContribuyente = Number(req.params.id);
-
   if (!Number.isFinite(idContribuyente)) {
     return res.status(400).json({ success: false, message: 'IdContribuyente inválido.' });
   }
@@ -357,11 +311,9 @@ async function obtenerCuentaDeptoContribuyente(req, res) {
   try {
     const pool = await getConnection();
     const contributor = await cargarDatosContribuyente(pool, idContribuyente);
-
     if (!contributor) {
       return res.status(404).json({ success: false, message: 'Contribuyente no encontrado.' });
     }
-
     return res.json({
       success: true,
       data: {
@@ -377,24 +329,24 @@ async function obtenerCuentaDeptoContribuyente(req, res) {
 
 async function pagarAdeudos(req, res) {
   const idContribuyente = Number(req.params.id);
-  const adeudos = Array.isArray(req.body.adeudos) ? req.body.adeudos : (Array.isArray(req.body.seleccionados) ? req.body.seleccionados : []);
+  const adeudos = Array.isArray(req.body.adeudos)
+    ? req.body.adeudos
+    : (Array.isArray(req.body.seleccionados) ? req.body.seleccionados : []);
   const claveUsuario = trimTo(req.body.ClaveUsuario || 'WEB', 10);
   const referenciaBase = trimTo(req.body.Referencia || '1', 18);
 
   if (!Number.isFinite(idContribuyente)) {
     return res.status(400).json({ success: false, message: 'IdContribuyente inválido.' });
   }
-
   if (!adeudos.length) {
     return res.status(400).json({ success: false, message: 'Debes enviar al menos un adeudo a pagar.' });
   }
 
-  // Normalizar y validar cada adeudo
+  // Normalizar adeudos
   const normalizedAdeudos = [];
   for (const item of adeudos) {
     const importe = parseAmount(item.importe ?? item.TotalAdeudo);
     if (importe <= 0) continue;
-
     normalizedAdeudos.push({
       cuentaDepto: trimTo(item.cuentaDepto ?? item.CuentaDepto, 25),
       concepto: trimTo(item.concepto ?? item.Concepto, 8),
@@ -409,10 +361,9 @@ async function pagarAdeudos(req, res) {
     return res.status(400).json({ success: false, message: 'Ningún adeudo seleccionado tiene un importe válido.' });
   }
 
-  const total = normalizedAdeudos.reduce((acc, item) => acc + item.importe, 0);
+  const total = normalizedAdeudos.reduce((sum, item) => sum + item.importe, 0);
   const pool = await getConnection();
   const contributor = await cargarDatosContribuyente(pool, idContribuyente);
-  
   if (!contributor) {
     return res.status(404).json({ success: false, message: 'Contribuyente no encontrado.' });
   }
@@ -422,11 +373,13 @@ async function pagarAdeudos(req, res) {
   const caja = trimTo(req.body.Caja || '001', 3);
   const recaudadora = trimTo(req.body.Recaudadora || '001', 3);
   const primerAdeudo = normalizedAdeudos[0];
+
   let pagosSinCuentaTriggersDisabled = false;
   let adeudosTriggersDisabled = false;
   let pagosTriggersDisabled = false;
 
   try {
+    // Desactivar triggers
     await pool.request().query('DISABLE TRIGGER ALL ON dbo.PagosSinCuenta;');
     pagosSinCuentaTriggersDisabled = true;
     await pool.request().query('DISABLE TRIGGER ALL ON dbo.Adeudos;');
@@ -436,7 +389,7 @@ async function pagarAdeudos(req, res) {
 
     await transaction.begin();
 
-    // --- 1. Insertar en PagosSinCuenta ---
+    // 1. Insertar en PagosSinCuenta
     const pagoSinCuentaReq = new sql.Request(transaction);
     pagoSinCuentaReq.input('recibo', sql.VarChar, recibo);
     pagoSinCuentaReq.input('nombre', sql.VarChar, contributor.NombreCompleto);
@@ -449,67 +402,55 @@ async function pagarAdeudos(req, res) {
     pagoSinCuentaReq.input('departamento', sql.VarChar, '02');
     pagoSinCuentaReq.input('caja', sql.VarChar, caja);
     try {
-      console.log('QUERY: Insert PagosSinCuenta');
       await pagoSinCuentaReq.query(`
         INSERT INTO dbo.PagosSinCuenta
         (Recibo, Nombre, Direccion, Exterior, Interior, Colonia, RFC, Fecha, CuentaDepto, Departamento, Caja, FechaHora)
         VALUES
         (@recibo, @nombre, @direccion, @exterior, @interior, @colonia, @rfc, GETDATE(), @cuentaDepto, @departamento, @caja, GETDATE());
       `);
-      console.log('OK: Insert PagosSinCuenta');
-    } catch (errP) {
-      console.warn('WARN: Insert PagosSinCuenta failed, continuing:', errP.message);
+    } catch (err) {
+      console.warn('WARN: Insert PagosSinCuenta failed, continuing:', err.message);
     }
 
-    // --- 2. Procesar cada adeudo ---
-    for (let index = 0; index < normalizedAdeudos.length; index++) {
-      const item = normalizedAdeudos[index];
+    // 2. Procesar cada adeudo
+    for (let i = 0; i < normalizedAdeudos.length; i++) {
+      const item = normalizedAdeudos[i];
       const referencia = trimTo(item.referencia || referenciaBase, 18);
-      
       const fechaVence = toDateOnlySql(item.fechaVence);
       if (!fechaVence) {
-        throw new Error(`La fecha de vencimiento es inválida para el adeudo ${index + 1}.`);
+        throw new Error(`Fecha de vencimiento inválida para el adeudo ${i + 1}.`);
       }
 
-      // 2.1 Actualizar el estado del adeudo a 'P' (Pagado)
       const updateReq = new sql.Request(transaction);
       updateReq.input('referencia', sql.VarChar, referencia || null);
       updateReq.input('cuentaDepto', sql.VarChar, item.cuentaDepto);
       updateReq.input('fechaVence', sql.DateTime, fechaVence);
       updateReq.input('importe', sql.Decimal(12, 2), item.importe);
 
-      console.log('QUERY: Update Adeudos', item.cuentaDepto, referencia, item.importe, item.fechaVence);
       let updateResult = await updateReq.query(`
         UPDATE dbo.Adeudos
         SET Estado = 'P'
         WHERE CuentaDepto = @cuentaDepto
           AND CONVERT(date, FechaVence) = CONVERT(date, @fechaVence)
-          AND ROUND(CAST(Importe AS decimal(18, 2)), 2) = ROUND(CAST(@importe AS decimal(18, 2)), 2)
+          AND ROUND(CAST(Importe AS decimal(18,2)), 2) = ROUND(CAST(@importe AS decimal(18,2)), 2)
           AND Estado = 'A'
-          AND (
-            @referencia IS NULL
-            OR LTRIM(RTRIM(ISNULL(Referencia, ''))) = LTRIM(RTRIM(@referencia))
-            OR LTRIM(RTRIM(ISNULL(Referencia, ''))) = ''
-          );
+          AND (@referencia IS NULL OR LTRIM(RTRIM(ISNULL(Referencia, ''))) = LTRIM(RTRIM(@referencia)) OR LTRIM(RTRIM(ISNULL(Referencia, ''))) = '');
       `);
-      console.log('OK: Update Adeudos rowsAffected=', updateResult.rowsAffected[0]);
 
       if (updateResult.rowsAffected[0] === 0) {
         updateResult = await updateReq.query(`
           UPDATE dbo.Adeudos
           SET Estado = 'P'
           WHERE CuentaDepto = @cuentaDepto
-            AND ROUND(CAST(Importe AS decimal(18, 2)), 2) = ROUND(CAST(@importe AS decimal(18, 2)), 2)
+            AND ROUND(CAST(Importe AS decimal(18,2)), 2) = ROUND(CAST(@importe AS decimal(18,2)), 2)
             AND Estado = 'A';
         `);
-        console.log('OK: Fallback Update Adeudos rowsAffected=', updateResult.rowsAffected[0]);
       }
 
       if (updateResult.rowsAffected[0] === 0) {
         throw new Error(`No se encontró el adeudo para pagar: ${item.cuentaDepto} - ${referencia || 'sin referencia'} - ${item.importe}`);
       }
 
-      // 2.2 Insertar el registro de pago
       const pagosReq = new sql.Request(transaction);
       pagosReq.input('cuentaDepto', sql.VarChar, item.cuentaDepto);
       pagosReq.input('referencia', sql.VarChar, referencia);
@@ -519,23 +460,20 @@ async function pagarAdeudos(req, res) {
       pagosReq.input('caja', sql.VarChar, caja);
       pagosReq.input('fechaVence', sql.DateTime, fechaVence);
       pagosReq.input('descripcion', sql.VarChar, item.descripcion);
-      pagosReq.input('importe', sql.Decimal(12, 2), item.importe);
+      pagosReq.input('importe', sql.Decimal(12,2), item.importe);
       pagosReq.input('recaudadora', sql.VarChar, recaudadora);
 
-      console.log('QUERY: Insert Pagos', item.cuentaDepto, referencia, item.importe);
       await pagosReq.query(`
         INSERT INTO dbo.Pagos
         (CuentaDepto, Referencia, Concepto, Estado, Recibo, Departamento, ClaveUsuario, Caja, FechaVence, Descripcion, Importe, EstadoAnterior, FechaPago, Recaudadora, Calculado, Cargo)
         VALUES
         (@cuentaDepto, @referencia, @concepto, 'P', @recibo, '02', @claveUsuario, @caja, @fechaVence, @descripcion, @importe, 'A', GETDATE(), @recaudadora, 0, 0);
       `);
-      console.log('OK: Insert Pagos');
-      
-      // Opcional: Insertar en PagosDesglose si es necesario
     }
 
     await transaction.commit();
 
+    // Reactivar triggers
     if (pagosTriggersDisabled) {
       await pool.request().query('ENABLE TRIGGER ALL ON dbo.Pagos;');
       pagosTriggersDisabled = false;
@@ -557,37 +495,22 @@ async function pagarAdeudos(req, res) {
     });
 
   } catch (error) {
-    // Intentar rollback con manejo de errores de estado de conexión
+    // Rollback (ignorar errores de conexión)
     if (transaction) {
-      try {
-        await transaction.rollback();
-      } catch (rollbackError) {
+      try { await transaction.rollback(); } catch (rollbackError) {
         console.warn('WARN: error en rollback (conexión puede estar cerrada):', rollbackError.message);
-        // Continuar con re-habilitación de triggers incluso si el rollback falla
       }
     }
 
-    // Re-habilitar triggers
+    // Reactivar triggers
     if (pagosTriggersDisabled) {
-      try {
-        await pool.request().query('ENABLE TRIGGER ALL ON dbo.Pagos;');
-      } catch (enableError) {
-        console.warn('WARN: no se pudieron reactivar triggers de Pagos:', enableError.message);
-      }
+      try { await pool.request().query('ENABLE TRIGGER ALL ON dbo.Pagos;'); } catch (e) { console.warn('WARN: no se pudieron reactivar triggers de Pagos:', e.message); }
     }
     if (adeudosTriggersDisabled) {
-      try {
-        await pool.request().query('ENABLE TRIGGER ALL ON dbo.Adeudos;');
-      } catch (enableError) {
-        console.warn('WARN: no se pudieron reactivar triggers de Adeudos:', enableError.message);
-      }
+      try { await pool.request().query('ENABLE TRIGGER ALL ON dbo.Adeudos;'); } catch (e) { console.warn('WARN: no se pudieron reactivar triggers de Adeudos:', e.message); }
     }
     if (pagosSinCuentaTriggersDisabled) {
-      try {
-        await pool.request().query('ENABLE TRIGGER ALL ON dbo.PagosSinCuenta;');
-      } catch (enableError) {
-        console.warn('WARN: no se pudieron reactivar triggers de PagosSinCuenta:', enableError.message);
-      }
+      try { await pool.request().query('ENABLE TRIGGER ALL ON dbo.PagosSinCuenta;'); } catch (e) { console.warn('WARN: no se pudieron reactivar triggers de PagosSinCuenta:', e.message); }
     }
 
     console.error('Error en pagarAdeudos:', error);
@@ -622,17 +545,14 @@ async function consultarHistorialPagos(req, res) {
       request.input('idContribuyente', sql.BigInt, Number(idContribuyente));
       filters.push('l.IdContribuyente = @idContribuyente');
     }
-
     if (cuentaDepto) {
       request.input('cuentaDepto', sql.VarChar, cuentaDepto);
       filters.push('p.CuentaDepto = @cuentaDepto');
     }
-
     if (recibo) {
       request.input('recibo', sql.VarChar, recibo);
       filters.push('p.Recibo = @recibo');
     }
-
     if (termino) {
       request.input('termino', sql.VarChar, `%${termino}%`);
       filters.push(`(
@@ -642,17 +562,14 @@ async function consultarHistorialPagos(req, res) {
         OR p.Descripcion LIKE @termino
       )`);
     }
-
     if (estado) {
       request.input('estado', sql.VarChar, estado);
       filters.push('p.Estado = @estado');
     }
-
     if (fechaInicio) {
       request.input('fechaInicio', sql.DateTime, new Date(fechaInicio));
       filters.push('p.FechaPago >= @fechaInicio');
     }
-
     if (fechaFin) {
       request.input('fechaFin', sql.DateTime, new Date(fechaFin));
       filters.push('p.FechaPago < DATEADD(DAY, 1, @fechaFin)');
@@ -662,7 +579,6 @@ async function consultarHistorialPagos(req, res) {
 
     const result = await request.query(`
       SET DATEFORMAT dmy;
-
       SELECT TOP (@limit)
         COALESCE(pc.IdContribuyente, l.IdContribuyente) AS IdContribuyente,
         pc.NombreCompleto AS Contribuyente,
