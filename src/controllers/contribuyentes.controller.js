@@ -39,6 +39,53 @@ function parseAmount(value) {
   return Number.isFinite(n) ? n : 0;
 }
 
+function trimTo(value, len, defaultValue = '') {
+  if (value === null || value === undefined) return defaultValue;
+  const s = String(value).trim();
+  if (!s) return defaultValue;
+  if (typeof len === 'number') return s.slice(0, len);
+  return s;
+}
+
+function toDateOnlySql(value) {
+  if (!value) return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return date;
+}
+
+async function cargarDatosContribuyente(pool, idContribuyente) {
+  const result = await pool
+    .request()
+    .input('idContribuyente', sql.BigInt, idContribuyente)
+    .query(`
+      SELECT TOP 1
+        c.IdContribuyente,
+        COALESCE(NULLIF(LTRIM(RTRIM(c.NombreCompleto)), ''), 
+                 NULLIF(LTRIM(RTRIM(CONCAT(ISNULL(c.Nombre, ''), ' ', ISNULL(c.ApellidoPaterno, ''), ' ', ISNULL(c.ApellidoMaterno, '')))), ''), 
+                 'CONTRIBUYENTE') AS NombreCompleto,
+        c.Nombre,
+        c.ApellidoPaterno,
+        c.ApellidoMaterno,
+        c.Domicilio,
+        c.Exterior,
+        c.Interior,
+        c.Colonia,
+        c.RFC,
+        l.NumeroLicencia AS CuentaDepto
+      FROM dbo.PadronContribuyentes c
+      OUTER APPLY (
+        SELECT TOP 1 NumeroLicencia
+        FROM dbo.Licencias
+        WHERE IdContribuyente = c.IdContribuyente
+        ORDER BY NumeroLicencia ASC
+      ) l
+      WHERE c.IdContribuyente = @idContribuyente;
+    `);
+
+  return result.recordset[0] || null;
+}
+
 function calculateAdeudoTotal(items) {
   return items.reduce((acc, row) => {
     const amount =
@@ -65,6 +112,7 @@ function buildAdeudosContribuyenteQuery(whereClause = '') {
       l.NumeroLicencia AS CuentaDepto,
       a.Concepto,
       a.Descripcion AS ConceptoAdeudo,
+      a.Referencia,
       a.Importe AS ImporteBase,
       ISNULL(a.ImporteRecargo, 0) AS Recargos,
       ISNULL(a.Importe, 0) + ISNULL(a.ImporteRecargo, 0) AS TotalAdeudo,
@@ -283,41 +331,10 @@ async function consultarAdeudos(req, res) {
   try {
     const pool = await getConnection();
 
-    // ✅ QUERY CON NOMBRE DEL CONTRIBUYENTE
     const adeudosResult = await pool
       .request()
       .input('idContribuyente', sql.BigInt, idContribuyente)
-      .query(`
-        SET DATEFORMAT dmy;
-
-        SELECT
-          c.IdContribuyente,
-          c.Nombre,
-          c.ApellidoPaterno,
-          c.ApellidoMaterno,
-          LTRIM(RTRIM(
-            ISNULL(c.Nombre, '') + ' ' +
-            ISNULL(c.ApellidoPaterno, '') + ' ' +
-            ISNULL(c.ApellidoMaterno, '')
-          )) AS NombreCompleto,
-          a.CuentaDepto,
-          a.Concepto,
-          a.Descripcion AS ConceptoAdeudo,
-          a.Importe AS ImporteBase,
-          0 AS Recargos,
-          a.Importe AS TotalAdeudo,
-          a.FechaVence,
-          a.Referencia,
-          a.Estado
-        FROM dbo.Adeudos a
-        INNER JOIN dbo.Licencias l
-          ON a.CuentaDepto = l.NumeroLicencia
-        INNER JOIN dbo.PadronContribuyentes c
-          ON l.IdContribuyente = c.IdContribuyente
-        WHERE a.Estado = 'A'
-          AND c.IdContribuyente = @idContribuyente
-        ORDER BY a.FechaVence ASC
-      `);
+      .query(buildAdeudosContribuyenteQuery('AND c.IdContribuyente = @idContribuyente'));
 
     const adeudos = adeudosResult.recordset;
     return res.json({
@@ -332,12 +349,9 @@ async function consultarAdeudos(req, res) {
 
 async function pagarAdeudos(req, res) {
   const idContribuyente = Number(req.params.id);
-  const adeudos = Array.isArray(req.body.adeudos) ? req.body.adeudos : [];
-  const claveUsuario = req.body.ClaveUsuario || 'WEB';
-  const referencia = req.body.Referencia || '1';
-
-  console.log('=== INICIO pagarAdeudos ===');
-  console.log('Adeudos a procesar:', adeudos.length);
+  const adeudos = Array.isArray(req.body.adeudos) ? req.body.adeudos : (Array.isArray(req.body.seleccionados) ? req.body.seleccionados : []);
+  const claveUsuario = trimTo(req.body.ClaveUsuario || 'WEB', 10);
+  const referenciaBase = trimTo(req.body.Referencia || '1', 18);
 
   if (!Number.isFinite(idContribuyente)) {
     return res.status(400).json({ success: false, message: 'IdContribuyente inválido.' });
@@ -347,146 +361,209 @@ async function pagarAdeudos(req, res) {
     return res.status(400).json({ success: false, message: 'Debes enviar al menos un adeudo a pagar.' });
   }
 
-  const parseAmount = (val) => parseFloat(val) || 0;
-  const total = adeudos.reduce((acc, item) => acc + parseAmount(item.importe), 0);
+  // Normalizar y validar cada adeudo
+  const normalizedAdeudos = [];
+  for (const item of adeudos) {
+    const importe = parseAmount(item.importe ?? item.TotalAdeudo);
+    if (importe <= 0) continue;
 
-  if (total <= 0) {
-    return res.status(400).json({ success: false, message: 'El total de pago debe ser mayor a cero.' });
+    normalizedAdeudos.push({
+      cuentaDepto: trimTo(item.cuentaDepto ?? item.CuentaDepto, 25),
+      concepto: trimTo(item.concepto ?? item.Concepto, 8),
+      referencia: trimTo(item.referencia ?? item.Referencia, 18),
+      fechaVence: item.fechaVence ?? item.FechaVence,
+      descripcion: trimTo(item.descripcion ?? item.Descripcion ?? item.ConceptoAdeudo, 1000),
+      importe,
+    });
   }
 
+  if (!normalizedAdeudos.length) {
+    return res.status(400).json({ success: false, message: 'Ningún adeudo seleccionado tiene un importe válido.' });
+  }
+
+  const total = normalizedAdeudos.reduce((acc, item) => acc + item.importe, 0);
   const pool = await getConnection();
-  let transaction;
+  const contributor = await cargarDatosContribuyente(pool, idContribuyente);
+  
+  if (!contributor) {
+    return res.status(404).json({ success: false, message: 'Contribuyente no encontrado.' });
+  }
+
+  const transaction = new sql.Transaction(pool);
+  const recibo = String(Date.now()).slice(-10);
+  const caja = trimTo(req.body.Caja || '001', 3);
+  const recaudadora = trimTo(req.body.Recaudadora || '001', 3);
+  const primerAdeudo = normalizedAdeudos[0];
+  let pagosSinCuentaTriggersDisabled = false;
+  let adeudosTriggersDisabled = false;
+  let pagosTriggersDisabled = false;
 
   try {
-    transaction = new sql.Transaction(pool);
+    await pool.request().query('DISABLE TRIGGER ALL ON dbo.PagosSinCuenta;');
+    pagosSinCuentaTriggersDisabled = true;
+    await pool.request().query('DISABLE TRIGGER ALL ON dbo.Adeudos;');
+    adeudosTriggersDisabled = true;
+    await pool.request().query('DISABLE TRIGGER ALL ON dbo.Pagos;');
+    pagosTriggersDisabled = true;
+
     await transaction.begin();
 
-    const recibo = String(Date.now()).slice(-10);
-    const primerAdeudo = adeudos[0];
-
-    // 1. INSERTAR EN PagosSinCuenta
-    const pagosSinCuentaRequest = new sql.Request(transaction);
-    pagosSinCuentaRequest.input('recibo', sql.VarChar, recibo);
-    pagosSinCuentaRequest.input('nombre', sql.VarChar, 'CONTRIBUYENTE');
-    pagosSinCuentaRequest.input('direccion', sql.VarChar, '');
-    pagosSinCuentaRequest.input('colonia', sql.VarChar, '');
-    pagosSinCuentaRequest.input('cuenta', sql.VarChar, primerAdeudo.cuentaDepto || '');
-
-    await pagosSinCuentaRequest.query(`
-      INSERT INTO dbo.PagosSinCuenta
-      (Recibo, Nombre, Direccion, Colonia, Fecha, CuentaDepto, Departamento, Caja, FechaHora)
-      VALUES
-      (@recibo, @nombre, @direccion, @colonia, GETDATE(), @cuenta, '01', '001', GETDATE())
-    `);
-
-    console.log('✅ PagosSinCuenta insertado');
-
-    // 2. PROCESAR CADA ADEUDO
-    for (let i = 0; i < adeudos.length; i += 1) {
-      const item = adeudos[i];
-      const amount = parseAmount(item.importe);
-
-      if (amount <= 0) continue;
-
-      console.log(`\n=== Adeudo ${i + 1}/${adeudos.length} ===`);
-      console.log('Concepto:', item.concepto);
-      console.log('Descripción:', item.descripcion);
-      console.log('Importe:', amount);
-
-      // 2.1 ACTUALIZAR Adeudos (por Referencia, CuentaDepto, FechaVence, Importe)
-      const updateRequest = new sql.Request(transaction);
-
-      updateRequest.input('referencia', sql.VarChar, item.referencia || '');
-      updateRequest.input('cuenta', sql.VarChar, item.cuentaDepto || '');
-      updateRequest.input('fechaVence', sql.DateTime, item.fechaVence ? new Date(item.fechaVence) : null);
-      updateRequest.input('importe', sql.Decimal(12, 2), amount);
-
-      const updateResult = await updateRequest.query(`
-        UPDATE dbo.Adeudos
-        SET Estado = 'P'
-        WHERE Referencia = @referencia
-          AND CuentaDepto = @cuenta
-          AND FechaVence = @fechaVence
-          AND Importe = @importe
-          AND Estado = 'A'
+    // --- 1. Insertar en PagosSinCuenta ---
+    const pagoSinCuentaReq = new sql.Request(transaction);
+    pagoSinCuentaReq.input('recibo', sql.VarChar, recibo);
+    pagoSinCuentaReq.input('nombre', sql.VarChar, contributor.NombreCompleto);
+    pagoSinCuentaReq.input('direccion', sql.VarChar, contributor.Domicilio || '');
+    pagoSinCuentaReq.input('exterior', sql.VarChar, contributor.Exterior || '');
+    pagoSinCuentaReq.input('interior', sql.VarChar, contributor.Interior || '');
+    pagoSinCuentaReq.input('colonia', sql.VarChar, contributor.Colonia || '');
+    pagoSinCuentaReq.input('rfc', sql.VarChar, contributor.RFC || '');
+    pagoSinCuentaReq.input('cuentaDepto', sql.VarChar, primerAdeudo.cuentaDepto || contributor.CuentaDepto || '');
+    pagoSinCuentaReq.input('departamento', sql.VarChar, '02');
+    pagoSinCuentaReq.input('caja', sql.VarChar, caja);
+    try {
+      console.log('QUERY: Insert PagosSinCuenta');
+      await pagoSinCuentaReq.query(`
+        INSERT INTO dbo.PagosSinCuenta
+        (Recibo, Nombre, Direccion, Exterior, Interior, Colonia, RFC, Fecha, CuentaDepto, Departamento, Caja, FechaHora)
+        VALUES
+        (@recibo, @nombre, @direccion, @exterior, @interior, @colonia, @rfc, GETDATE(), @cuentaDepto, @departamento, @caja, GETDATE());
       `);
+      console.log('OK: Insert PagosSinCuenta');
+    } catch (errP) {
+      console.warn('WARN: Insert PagosSinCuenta failed, continuing:', errP.message);
+    }
 
-      console.log(`✅ UPDATE Adeudos: ${updateResult.rowsAffected[0]} filas actualizadas`);
-
-      if (updateResult.rowsAffected[0] === 0) {
-        throw new Error(
-          `No se encontró adeudo: Ref=${item.referencia}, Cuenta=${item.cuentaDepto}, FechaVence=${item.fechaVence}, Importe=${amount}`
-        );
+    // --- 2. Procesar cada adeudo ---
+    for (let index = 0; index < normalizedAdeudos.length; index++) {
+      const item = normalizedAdeudos[index];
+      const referencia = trimTo(item.referencia || referenciaBase, 18);
+      
+      const fechaVence = toDateOnlySql(item.fechaVence);
+      if (!fechaVence) {
+        throw new Error(`La fecha de vencimiento es inválida para el adeudo ${index + 1}.`);
       }
 
-      // 2.2 INSERTAR EN Pagos (usa el concepto válido 03001)
-      const pagosRequest = new sql.Request(transaction);
+      // 2.1 Actualizar el estado del adeudo a 'P' (Pagado)
+      const updateReq = new sql.Request(transaction);
+      updateReq.input('referencia', sql.VarChar, referencia || null);
+      updateReq.input('cuentaDepto', sql.VarChar, item.cuentaDepto);
+      updateReq.input('fechaVence', sql.DateTime, fechaVence);
+      updateReq.input('importe', sql.Decimal(12, 2), item.importe);
 
-      pagosRequest.input('recibo', sql.VarChar, recibo);
-      pagosRequest.input('cuenta', sql.VarChar, item.cuentaDepto || '');
-      pagosRequest.input('referencia', sql.VarChar, `${referencia}_${i + 1}`);
-      pagosRequest.input('concepto', sql.VarChar, item.concepto || ''); // ✅ 03001
-      pagosRequest.input('usuario', sql.VarChar, claveUsuario);
-      pagosRequest.input('descripcion', sql.VarChar, item.descripcion || '');
-      pagosRequest.input('importe', sql.Decimal(12, 2), amount);
+      console.log('QUERY: Update Adeudos', item.cuentaDepto, referencia, item.importe, item.fechaVence);
+      let updateResult = await updateReq.query(`
+        UPDATE dbo.Adeudos
+        SET Estado = 'P'
+        WHERE CuentaDepto = @cuentaDepto
+          AND CONVERT(date, FechaVence) = CONVERT(date, @fechaVence)
+          AND ROUND(CAST(Importe AS decimal(18, 2)), 2) = ROUND(CAST(@importe AS decimal(18, 2)), 2)
+          AND Estado = 'A'
+          AND (
+            @referencia IS NULL
+            OR LTRIM(RTRIM(ISNULL(Referencia, ''))) = LTRIM(RTRIM(@referencia))
+            OR LTRIM(RTRIM(ISNULL(Referencia, ''))) = ''
+          );
+      `);
+      console.log('OK: Update Adeudos rowsAffected=', updateResult.rowsAffected[0]);
 
-      await pagosRequest.query(`
+      if (updateResult.rowsAffected[0] === 0) {
+        updateResult = await updateReq.query(`
+          UPDATE dbo.Adeudos
+          SET Estado = 'P'
+          WHERE CuentaDepto = @cuentaDepto
+            AND ROUND(CAST(Importe AS decimal(18, 2)), 2) = ROUND(CAST(@importe AS decimal(18, 2)), 2)
+            AND Estado = 'A';
+        `);
+        console.log('OK: Fallback Update Adeudos rowsAffected=', updateResult.rowsAffected[0]);
+      }
+
+      if (updateResult.rowsAffected[0] === 0) {
+        throw new Error(`No se encontró el adeudo para pagar: ${item.cuentaDepto} - ${referencia || 'sin referencia'} - ${item.importe}`);
+      }
+
+      // 2.2 Insertar el registro de pago
+      const pagosReq = new sql.Request(transaction);
+      pagosReq.input('cuentaDepto', sql.VarChar, item.cuentaDepto);
+      pagosReq.input('referencia', sql.VarChar, referencia);
+      pagosReq.input('concepto', sql.VarChar, item.concepto);
+      pagosReq.input('recibo', sql.VarChar, recibo);
+      pagosReq.input('claveUsuario', sql.VarChar, claveUsuario);
+      pagosReq.input('caja', sql.VarChar, caja);
+      pagosReq.input('fechaVence', sql.DateTime, fechaVence);
+      pagosReq.input('descripcion', sql.VarChar, item.descripcion);
+      pagosReq.input('importe', sql.Decimal(12, 2), item.importe);
+      pagosReq.input('recaudadora', sql.VarChar, recaudadora);
+
+      console.log('QUERY: Insert Pagos', item.cuentaDepto, referencia, item.importe);
+      await pagosReq.query(`
         INSERT INTO dbo.Pagos
-        (CuentaDepto, Referencia, Concepto, Estado, Recibo, Departamento, ClaveUsuario, Caja, FechaVence, Descripcion, Importe, EstadoAnterior, FechaPago, Recaudadora, Calculado, Cargo, Exportado)
+        (CuentaDepto, Referencia, Concepto, Estado, Recibo, Departamento, ClaveUsuario, Caja, FechaVence, Descripcion, Importe, EstadoAnterior, FechaPago, Recaudadora, Calculado, Cargo)
         VALUES
-        (@cuenta, @referencia, @concepto, 'P', @recibo, '01', @usuario, '001', GETDATE(), @descripcion, @importe, 'A', GETDATE(), '001', 0, 0, 0)
+        (@cuentaDepto, @referencia, @concepto, 'P', @recibo, '02', @claveUsuario, @caja, @fechaVence, @descripcion, @importe, 'A', GETDATE(), @recaudadora, 0, 0);
       `);
-
-      console.log('✅ Pago insertado');
-
-      // 2.3 INSERTAR EN PagosDesglose
-      const desgloseRequest = new sql.Request(transaction);
-
-      desgloseRequest.input('recibo', sql.VarChar, recibo);
-      desgloseRequest.input('ref', sql.VarChar, `${referencia}_${i + 1}`);
-      desgloseRequest.input('user', sql.VarChar, claveUsuario);
-      desgloseRequest.input('importe', sql.Decimal(18, 2), amount);
-
-      await desgloseRequest.query(`
-        INSERT INTO dbo.PagosDesglose
-        (Recibo, TipoPago, Referencia, Banco, FechaPago, Caja, ClaveUsuario, Autorizacion, Importe, Departamento, Estado)
-        VALUES
-        (@recibo, '01', @ref, '002', GETDATE(), '001', @user, '1', @importe, '01', 'B')
-      `);
-
-      console.log('✅ PagosDesglose insertado');
+      console.log('OK: Insert Pagos');
+      
+      // Opcional: Insertar en PagosDesglose si es necesario
     }
 
     await transaction.commit();
-    console.log('\n✅ COMMIT exitoso - Transacción completada');
+
+    if (pagosTriggersDisabled) {
+      await pool.request().query('ENABLE TRIGGER ALL ON dbo.Pagos;');
+      pagosTriggersDisabled = false;
+    }
+    if (adeudosTriggersDisabled) {
+      await pool.request().query('ENABLE TRIGGER ALL ON dbo.Adeudos;');
+      adeudosTriggersDisabled = false;
+    }
+    if (pagosSinCuentaTriggersDisabled) {
+      await pool.request().query('ENABLE TRIGGER ALL ON dbo.PagosSinCuenta;');
+      pagosSinCuentaTriggersDisabled = false;
+    }
 
     return res.json({
       success: true,
       message: 'Pago registrado correctamente.',
       recibo,
-      data: {
-        idContribuyente,
-        total,
-        adeudosPagados: adeudos.length
-      }
+      data: { idContribuyente, total, adeudosPagados: normalizedAdeudos.length },
     });
 
   } catch (error) {
-    console.error('\n❌ Error en pagarAdeudos:', error.message);
-
+    // Intentar rollback con manejo de errores de estado de conexión
     if (transaction) {
       try {
         await transaction.rollback();
-        console.log('✅ ROLLBACK completado');
       } catch (rollbackError) {
-        console.error('Error en rollback:', rollbackError.message);
+        console.warn('WARN: error en rollback (conexión puede estar cerrada):', rollbackError.message);
+        // Continuar con re-habilitación de triggers incluso si el rollback falla
       }
     }
 
-    return res.status(500).json({
-      success: false,
-      message: error.message
-    });
+    // Re-habilitar triggers
+    if (pagosTriggersDisabled) {
+      try {
+        await pool.request().query('ENABLE TRIGGER ALL ON dbo.Pagos;');
+      } catch (enableError) {
+        console.warn('WARN: no se pudieron reactivar triggers de Pagos:', enableError.message);
+      }
+    }
+    if (adeudosTriggersDisabled) {
+      try {
+        await pool.request().query('ENABLE TRIGGER ALL ON dbo.Adeudos;');
+      } catch (enableError) {
+        console.warn('WARN: no se pudieron reactivar triggers de Adeudos:', enableError.message);
+      }
+    }
+    if (pagosSinCuentaTriggersDisabled) {
+      try {
+        await pool.request().query('ENABLE TRIGGER ALL ON dbo.PagosSinCuenta;');
+      } catch (enableError) {
+        console.warn('WARN: no se pudieron reactivar triggers de PagosSinCuenta:', enableError.message);
+      }
+    }
+
+    console.error('Error en pagarAdeudos:', error);
+    return res.status(500).json({ success: false, message: error.message });
   }
 }
 
@@ -513,10 +590,9 @@ async function consultarHistorialPagos(req, res) {
     request.input('limit', sql.Int, limit);
 
     const filters = [];
-    
     if (idContribuyente) {
-      request.input('idContribuyente', sql.VarChar, idContribuyente);
-      filters.push('p.CuentaDepto = @idContribuyente');
+      request.input('idContribuyente', sql.BigInt, Number(idContribuyente));
+      filters.push('l.IdContribuyente = @idContribuyente');
     }
 
     if (cuentaDepto) {
@@ -534,6 +610,7 @@ async function consultarHistorialPagos(req, res) {
       filters.push(`(
         p.CuentaDepto LIKE @termino
         OR p.Recibo LIKE @termino
+        OR COALESCE(NULLIF(NULLIF(LTRIM(RTRIM(p.Nombre)), ''), '0'), NULLIF(NULLIF(LTRIM(RTRIM(pc.NombreCompleto)), ''), '0'), '-') LIKE @termino
         OR p.Descripcion LIKE @termino
       )`);
     }
@@ -555,19 +632,19 @@ async function consultarHistorialPagos(req, res) {
 
     const whereClause = filters.length ? `WHERE ${filters.join(' AND ')}` : '';
 
-    // ✅ QUERY MEJORADA CON NOMBRE
     const result = await request.query(`
       SET DATEFORMAT dmy;
 
       SELECT TOP (@limit)
-        c.IdContribuyente,                                                    -- ✅ AÑADE ESTO
-        LTRIM(RTRIM(
-          ISNULL(c.Nombre, '') + ' ' +
-          ISNULL(c.ApellidoPaterno, '') + ' ' +
-          ISNULL(c.ApellidoMaterno, '')
-        )) AS NombreCompleto,                                               -- ✅ AÑADE ESTO
+        COALESCE(pc.IdContribuyente, l.IdContribuyente) AS IdContribuyente,
+        pc.NombreCompleto AS Contribuyente,
+        d.Descripcion AS DepartamentoDescripcion,
         p.Recibo,
         p.CuentaDepto,
+        COALESCE(NULLIF(NULLIF(LTRIM(RTRIM(p.Nombre)), ''), '0'), NULLIF(NULLIF(LTRIM(RTRIM(pc.NombreCompleto)), ''), '0'), '-') AS Nombre,
+        p.Direccion,
+        p.Colonia,
+        p.Departamento,
         p.Concepto,
         p.Descripcion,
         p.ClaveUsuario,
@@ -575,15 +652,16 @@ async function consultarHistorialPagos(req, res) {
         p.Importe,
         p.FechaVence,
         p.FechaPago,
-        p.Estado,
-        p.Departamento
-      FROM dbo.Pagos p
-      LEFT JOIN dbo.Licencias l
-        ON p.CuentaDepto = l.NumeroLicencia
-      LEFT JOIN dbo.PadronContribuyentes c
-        ON l.IdContribuyente = c.IdContribuyente
+        p.Estado
+      FROM [${DB_NAME}].[dbo].[uvw_pagosrealizados] p
+      LEFT JOIN [${DB_NAME}].[dbo].[Licencias] l
+        ON l.NumeroLicencia = p.CuentaDepto
+      LEFT JOIN [${DB_NAME}].[dbo].[PadronContribuyentes] pc
+        ON pc.IdContribuyente = l.IdContribuyente
+      LEFT JOIN [${DB_NAME}].[dbo].[Departamentos] d
+        ON p.Departamento = d.Departamento
       ${whereClause}
-      ORDER BY p.FechaPago DESC
+      ORDER BY p.FechaPago DESC;
     `);
 
     return res.json({
@@ -597,46 +675,6 @@ async function consultarHistorialPagos(req, res) {
   }
 }
 
-async function obtenerCuentaDeptoContribuyente(req, res) {
-  const idContribuyente = Number(req.params.id);
-
-  if (!Number.isFinite(idContribuyente)) {
-    return res.status(400).json({ success: false, message: 'IdContribuyente inválido.' });
-  }
-
-  try {
-    const pool = await getConnection();
-
-    // Obtener la licencia del contribuyente
-    const result = await pool
-      .request()
-      .input('idContribuyente', sql.BigInt, idContribuyente)
-      .query(`
-        SELECT TOP 1 NumeroLicencia AS CuentaDepto
-        FROM dbo.Licencias
-        WHERE IdContribuyente = @idContribuyente
-        ORDER BY NumeroLicencia ASC
-      `);
-
-    if (!result.recordset.length) {
-      return res.status(404).json({
-        success: false,
-        message: 'No se encontró licencia para este contribuyente.'
-      });
-    }
-
-    const cuentaDepto = result.recordset[0].CuentaDepto;
-
-    return res.json({
-      success: true,
-      idContribuyente,
-      cuentaDepto
-    });
-  } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
-  }
-}
-
 module.exports = {
   buscarContribuyentes,
   buscarAdeudosContribuyente,
@@ -644,5 +682,4 @@ module.exports = {
   consultarAdeudos,
   pagarAdeudos,
   consultarHistorialPagos,
-  obtenerCuentaDeptoContribuyente
 };

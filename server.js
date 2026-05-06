@@ -3,6 +3,8 @@ const express = require('express');
 const sql = require('mssql');
 const path = require('path');
 const contribuyentesRoutes = require('./src/routes/contribuyentes.routes');
+const dbRoutes = require('./src/routes/db.routes');
+const healthRoutes = require('./src/routes/health.routes');
 
 const app = express();
 
@@ -35,6 +37,8 @@ app.get('/', (req, res) => {
 
 // API del modulo de contribuyentes
 app.use('/api/contribuyentes', contribuyentesRoutes);
+app.use('/api/db', dbRoutes);
+app.use('/api', healthRoutes);
 
 // Respuesta JSON para rutas API inexistentes (evita errores de parseo en frontend)
 app.use('/api', (req, res) => {

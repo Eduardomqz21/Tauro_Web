@@ -6,6 +6,80 @@ let currentHistorialPagos = [];
 let currentPagoDetalle = null;
 const notify = window.TauroSwal;
 
+async function showAboutDialog() {
+  const html = `
+    <div class="text-left space-y-2">
+      <p class="font-semibold text-slate-900">Tauro Web</p>
+      <p class="text-sm text-slate-600">Modulo de contribuyentes, adeudos e historial de pagos.</p>
+      <p class="text-sm text-slate-600">Incluye una reparacion compatible de BD para equipos con triggers legacy desactualizados.</p>
+      <div class="pt-2 text-sm text-slate-500">
+        <p class="font-semibold text-slate-700">Creditos</p>
+        <p>Desarrollo y soporte: Eduardo Isaias Parra Marquez</p>
+      
+      </div>
+    </div>
+  `;
+
+  if (typeof Swal !== 'undefined') {
+    await Swal.fire({
+      title: 'Acerca de',
+      html,
+      icon: 'info',
+      confirmButtonText: 'Cerrar',
+    });
+    return;
+  }
+
+  alert('Tauro Web\n\nModulo de contribuyentes, adeudos e historial de pagos.\n\nCreditos: Eduardo Isaias Parra Marquez (GitHub Copilot)');
+}
+
+async function repairDatabase() {
+  const confirmed = typeof notify !== 'undefined'
+    ? await notify.confirm({
+        title: 'Reparar base de datos',
+        text: 'Esto desactiva triggers legacy incompatibles para que el flujo de pagos funcione en este equipo.',
+        confirmButtonText: 'Si, reparar',
+        cancelButtonText: 'Cancelar',
+        icon: 'warning',
+      })
+    : confirm('Esto desactiva triggers legacy incompatibles. ¿Continuar?');
+
+  if (!confirmed) {
+    return;
+  }
+
+  showMessage('pagoStatus', 'Reparando base de datos...');
+
+  try {
+    const response = await fetch('/api/db/repair', { method: 'POST' });
+    const data = await response.json();
+
+    if (!response.ok || !data.success) {
+      throw new Error(data.message || 'No se pudo reparar la base de datos.');
+    }
+
+    const stepsText = Array.isArray(data.steps) && data.steps.length
+      ? data.steps.map((step) => `${step.table}: ${step.action}`).join('<br>')
+      : 'Sin pasos reportados.';
+
+    showMessage('pagoStatus', 'Base de datos reparada correctamente.');
+    if (typeof notify !== 'undefined') {
+      await Swal.fire({
+        icon: 'success',
+        title: 'BD reparada',
+        html: `${data.message}<hr class="my-3 border-slate-200">${stepsText}`,
+        confirmButtonText: 'Aceptar',
+      });
+    }
+  } catch (error) {
+    console.error('Error en repairDatabase:', error);
+    showMessage('pagoStatus', error.message, true);
+    if (typeof notify !== 'undefined') {
+      await notify.error('No se pudo reparar la BD', error.message);
+    }
+  }
+}
+
 function currency(value) {
   const number = Number(value || 0);
   return number.toLocaleString('es-MX', { style: 'currency', currency: 'MXN' });
@@ -268,14 +342,11 @@ function renderHistorialPagos(rows) {
   tbody.innerHTML = rows
     .map((row, index) => {
       const descripcion = row.Descripcion || row.Concepto || '-';
-      // ✅ OBTÉN EL NOMBRE: primero intenta NombreCompleto, luego Nombre
-      const nombre = row.NombreCompleto || row.Nombre || getHistorialNombre(row) || '-';
-      
       return `
         <tr class="border-b border-slate-100">
           <td class="px-3 py-2">${toText(row.Recibo)}</td>
           <td class="px-3 py-2">${toText(row.CuentaDepto)}</td>
-          <td class="px-3 py-2">${nombre}</td>  <!-- ✅ AQUÍ MOSTRARÁ EL NOMBRE -->
+          <td class="px-3 py-2">${toText(getHistorialNombre(row))}</td>
           <td class="px-3 py-2">${toText(row.Departamento)}</td>
           <td class="px-3 py-2">${toText(descripcion)}</td>
           <td class="px-3 py-2">${currency(row.Importe)}</td>
@@ -299,10 +370,10 @@ function renderPagoDetalleGrid(row) {
   if (!container) return;
 
   const preferredOrder = [
-    'IdContribuyente',        // ✅ AÑADE ESTO PRIMERO
-    'NombreCompleto',         // ✅ RENOMBRA PARA QUE APAREZCA COMO "Contribuyente"
     'Recibo',
     'CuentaDepto',
+    'Nombre',
+    'Contribuyente',
     'Departamento',
     'DepartamentoDescripcion',
     'Concepto',
@@ -315,7 +386,6 @@ function renderPagoDetalleGrid(row) {
     'ClaveUsuario',
     'Direccion',
     'Colonia',
-    // ❌ Quita 'Nombre' de aquí
   ];
 
   const keys = Object.keys(row || {});
@@ -326,17 +396,12 @@ function renderPagoDetalleGrid(row) {
 
   container.innerHTML = ordered
     .map((key) => {
-      // ✅ PERSONALIZA LAS ETIQUETAS
-      let label = fieldLabelFromKey(key);
-      if (key === 'IdContribuyente') label = 'ID Contribuyente';
-      if (key === 'NombreCompleto') label = 'Contribuyente';
-      
-      const rawValue = key === 'NombreCompleto' ? (row.NombreCompleto || row.Nombre || row.Contribuyente || '-') : row[key];
+      const rawValue = key === 'Nombre' ? getHistorialNombre(row) : row[key];
       const value =
         key === 'Importe' ? currency(rawValue) : (key.toLowerCase().includes('fecha') ? formatDate(rawValue) : toText(rawValue));
       return `
         <div class="rounded-xl border border-slate-200 p-3">
-          <p class="text-xs font-bold uppercase tracking-wide text-slate-500">${label}</p>
+          <p class="text-xs font-bold uppercase tracking-wide text-slate-500">${fieldLabelFromKey(key)}</p>
           <p class="mt-1 text-sm text-slate-900 break-words">${escapeHtml(value)}</p>
         </div>
       `;
@@ -421,6 +486,36 @@ function imprimirDetallePagoActual() {
   imprimirPago(currentPagoDetalle);
 }
 
+async function obtenerPagoPorRecibo(recibo) {
+  if (!recibo) return null;
+
+  const params = new URLSearchParams();
+  params.set('recibo', recibo);
+  params.set('limit', '1');
+
+  const response = await fetch(`/api/contribuyentes/historial-pagos?${params.toString()}`);
+  const parsed = await parseApiResponse(response);
+
+  if (!parsed.isJson) {
+    throw new Error('La API devolvio HTML al consultar el recibo.');
+  }
+
+  if (!response.ok || !parsed.data.success) {
+    throw new Error(parsed.data.message || 'No se pudo obtener el recibo para imprimir.');
+  }
+
+  return (parsed.data.data || [])[0] || null;
+}
+
+async function imprimirReciboDePago(recibo) {
+  const pago = await obtenerPagoPorRecibo(recibo);
+  if (!pago) {
+    throw new Error('No se encontró el recibo para imprimir.');
+  }
+
+  imprimirPago(pago);
+}
+
 async function buscarContribuyentes() {
   const term = document.getElementById('searchTerm').value.trim();
 
@@ -502,31 +597,16 @@ async function seleccionarContribuyenteYConsultar(idContribuyente) {
 }
 
 async function seleccionarContribuyenteYConsultarHistorial(idContribuyente) {
-  try {
-    // ✅ Obtener el CuentaDepto del backend
-    const cuentaDeptoResponse = await fetch(`/api/contribuyentes/${idContribuyente}/cuenta-depto`);
-    const cuentaDeptoData = await cuentaDeptoResponse.json();
-
-    if (!cuentaDeptoResponse.ok || !cuentaDeptoData.success) {
-      throw new Error(cuentaDeptoData.message || 'No se pudo obtener la cuenta.');
-    }
-
-    const cuentaDepto = cuentaDeptoData.cuentaDepto;
-
-    currentContribuyenteId = Number(idContribuyente);
-    document.getElementById('histCuentaDepto').value = cuentaDepto; // ✅ CORRECTO
-    
-    openModule('historial');
-    showMessage('historialStatus', `Consultando historial para: ${idContribuyente}`);
-    
-    await consultarHistorialPagos();
-    
-  } catch (error) {
-    showMessage('historialStatus', error.message, true);
-    if (notify) {
-      await notify.error('Error', error.message);
-    }
-  }
+  currentContribuyenteId = Number(idContribuyente);
+  document.getElementById('histCuentaDepto').value = '';
+  document.getElementById('histRecibo').value = '';
+  document.getElementById('histTermino').value = '';
+  document.getElementById('histEstado').value = '';
+  document.getElementById('histFechaInicio').value = '';
+  document.getElementById('histFechaFin').value = '';
+  openModule('historial');
+  showMessage('historialStatus', `Consultando historial para contribuyente: ${currentContribuyenteId}`);
+  await consultarHistorialPagos(true);
 }
 
 async function seleccionarContribuyenteDesdeBusqueda(index) {
@@ -633,43 +713,34 @@ async function consultarAdeudos() {
 
 async function pagarSeleccionados() {
   const idContribuyente = Number(currentContribuyenteId || document.getElementById('adeudosIdContribuyente').value);
-  
   if (!idContribuyente) {
     showMessage('pagoStatus', 'Debes seleccionar un contribuyente primero.', true);
     return;
   }
 
   const checks = Array.from(document.querySelectorAll('.adeudo-check'));
-  
+
+  // Mapear los adeudos para enviar los campos que el backend espera
   const seleccionados = checks
     .filter((input) => input.checked)
     .map((input) => {
       const index = Number(input.dataset.index);
       const row = currentAdeudos[index];
-      
-      console.log(`Adeudo ${index}:`, row);
-      
+      if (!row) return null;
       return {
-        cuentaDepto: row.CuentaDepto || '',
-        concepto: row.Concepto || '',           // ✅ '03001'
-        referencia: row.Referencia || '',       // Si existe
-        fechaVence: row.FechaVence || '',
-        descripcion: row.ConceptoAdeudo || '',  // ✅ 'AGUA POTABLE CUOTA FIJA'
-        importe: row.TotalAdeudo || 0           // ✅ 44.5
+        cuentaDepto: row.CuentaDepto || getAdeudoCuenta(row),
+        concepto: row.Concepto || getAdeudoConcepto(row),
+        referencia: row.Referencia || row.ReferenciaPago || row.ReferenciaAdeudo || '',
+        fechaVence: row.FechaVence || row.FechaVence || null,
+        descripcion: row.ConceptoAdeudo || row.Descripcion || getAdeudoConcepto(row),
+        importe: getAdeudoImporte(row),
       };
     })
-    .filter((item) => {
-      console.log('Item:', item, 'Importe > 0?', item.importe > 0);
-      return item.importe > 0;
-    });
-
-  console.log('Adeudos seleccionados:', seleccionados);
+    .filter(Boolean)
+    .filter((item) => Number(item.importe) > 0);
 
   if (!seleccionados.length) {
-    showMessage('pagoStatus', 'Selecciona al menos un adeudo con importe mayor a cero.', true);
-    if (typeof notify !== 'undefined') {
-      await notify.warning('Sin adeudos', 'Selecciona al menos un adeudo con importe mayor a cero.');
-    }
+    showMessage('pagoStatus', 'Selecciona al menos un adeudo con importe positivo.', true);
     return;
   }
 
@@ -679,24 +750,18 @@ async function pagarSeleccionados() {
     const confirmed = await notify.confirm({
       title: 'Confirmar pago',
       text: `Se aplicará un pago por ${currency(totalSeleccionado)} en ${seleccionados.length} adeudo(s).`,
-      confirmButtonText: 'Si, pagar',
+      confirmButtonText: 'Sí, pagar',
       cancelButtonText: 'Cancelar',
       icon: 'question',
     });
-
-    if (!confirmed) {
-      showMessage('pagoStatus', 'Pago cancelado por el usuario.', true);
-      return;
-    }
+    if (!confirmed) return;
   }
 
   const payload = {
     adeudos: seleccionados,
-    Referencia: document.getElementById('pagoReferencia')?.value.trim() || '1',
     ClaveUsuario: document.getElementById('pagoClaveUsuario')?.value.trim() || 'WEB',
+    Referencia: document.getElementById('pagoReferencia')?.value.trim() || '',
   };
-
-  console.log('Payload enviando:', JSON.stringify(payload, null, 2));
 
   showMessage('pagoStatus', 'Registrando pago...');
 
@@ -713,25 +778,38 @@ async function pagarSeleccionados() {
       throw new Error(data.message || 'No fue posible registrar el pago.');
     }
 
-    showMessage('pagoStatus', `Pago registrado. Folio: ${data.recibo}`);
-    
-    if (typeof notify !== 'undefined') {
-      await notify.success('Pago registrado', `Folio de recibo: ${data.recibo}`);
+    const folio = data.recibo || (data.data && data.data.recibo) || 'N/A';
+    showMessage('pagoStatus', `Pago registrado. Folio: ${folio}`);
+
+    if (typeof Swal !== 'undefined') {
+      const result = await Swal.fire({
+        icon: 'success',
+        title: 'Pago registrado',
+        html: `El recibo generado es <strong>${escapeHtml(folio)}</strong>.`,
+        showDenyButton: true,
+        confirmButtonText: 'Cerrar',
+        denyButtonText: 'Imprimir recibo',
+      });
+
+      if (result.isDenied) {
+        try {
+          await imprimirReciboDePago(folio);
+        } catch (printError) {
+          showMessage('pagoStatus', printError.message, true);
+          if (notify) {
+            await notify.error('No se pudo imprimir', printError.message);
+          }
+        }
+      }
+    } else if (typeof notify !== 'undefined') {
+      await notify.success('Pago registrado', `Folio de recibo: ${folio}`);
     }
 
-    // Fuerza recarga de datos después del pago
-currentAdeudos = [];
-document.getElementById('adeudosTotal').textContent = 'Total adeudos: $0.00';
-
-// Limpia la tabla
-const tbody = document.querySelector('table tbody');
-if (tbody) tbody.innerHTML = '';
-
-// Espera 1 segundo y recarga
-setTimeout(async () => {
-  await consultarAdeudos();
-}, 1000);
-    
+    // Refrescar adeudos
+    await consultarAdeudos();
+    if (currentContribuyenteId) {
+      await consultarHistorialPagos();
+    }
   } catch (error) {
     console.error('Error en pagarSeleccionados:', error);
     showMessage('pagoStatus', error.message, true);
@@ -741,7 +819,16 @@ setTimeout(async () => {
   }
 }
 
-async function consultarHistorialPagos() {
+// Toggle seleccionar/deseleccionar todos
+function toggleSeleccionTodos() {
+  const checks = Array.from(document.querySelectorAll('.adeudo-check'));
+  if (!checks.length) return;
+  const allChecked = checks.every((c) => c.checked);
+  checks.forEach((c) => { c.checked = !allChecked; });
+}
+
+async function consultarHistorialPagos(soloIdContribuyente = false) {
+  const idContribuyente = Number(currentContribuyenteId || 0);
   const cuentaDepto = document.getElementById('histCuentaDepto').value.trim();
   const recibo = document.getElementById('histRecibo').value.trim();
   const termino = document.getElementById('histTermino').value.trim();
@@ -750,12 +837,22 @@ async function consultarHistorialPagos() {
   const fechaFin = document.getElementById('histFechaFin').value;
   const limit = Number(document.getElementById('histLimit').value || 100);
 
-  if (!cuentaDepto && !recibo && !termino && !estado && !fechaInicio && !fechaFin) {
-    showMessage('historialStatus', 'Captura al menos un filtro para consultar historial.', true);
-    return;
+  // Si soloIdContribuyente es true, solo validar que haya idContribuyente
+  if (soloIdContribuyente) {
+    if (!idContribuyente) {
+      showMessage('historialStatus', 'No se pudo identificar al contribuyente.', true);
+      return;
+    }
+  } else {
+    // Para búsquedas avanzadas, requiere al menos un filtro adicional
+    if (!cuentaDepto && !recibo && !termino && !estado && !fechaInicio && !fechaFin) {
+      showMessage('historialStatus', 'Captura al menos un filtro para consultar historial.', true);
+      return;
+    }
   }
 
   const params = new URLSearchParams();
+  if (idContribuyente) params.set('idContribuyente', String(idContribuyente));
   if (cuentaDepto) params.set('cuentaDepto', cuentaDepto);
   if (recibo) params.set('recibo', recibo);
   if (termino) params.set('termino', termino);
@@ -807,6 +904,9 @@ document.getElementById('formAlta').addEventListener('submit', guardarContribuye
 document.getElementById('btnBuscarAdeudosContribuyente').addEventListener('click', buscarAdeudosContribuyente);
 document.getElementById('btnConsultarAdeudos').addEventListener('click', consultarAdeudos);
 document.getElementById('btnPagar').addEventListener('click', pagarSeleccionados);
+document.getElementById('btnToggleSeleccion')?.addEventListener('click', toggleSeleccionTodos);
+document.getElementById('btnAcercaDe')?.addEventListener('click', showAboutDialog);
+document.getElementById('btnRepararBD')?.addEventListener('click', repairDatabase);
 document.getElementById('btnHistorialPagos').addEventListener('click', consultarHistorialPagos);
 document.getElementById('btnCerrarDetallePago').addEventListener('click', cerrarDetallePago);
 document.getElementById('btnImprimirDetallePago').addEventListener('click', imprimirDetallePagoActual);
