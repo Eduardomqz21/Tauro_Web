@@ -14,7 +14,9 @@ async function showAboutDialog() {
       <p class="text-sm text-slate-600">Incluye una reparacion compatible de BD para equipos con triggers legacy desactualizados.</p>
       <div class="pt-2 text-sm text-slate-500">
         <p class="font-semibold text-slate-700">Creditos</p>
-        <p>Desarrollo y soporte: Eduardo Isaias Parra Marquez</p>
+        <p>Desarrollo y soporte: Eduardo Isaias Parra Marquez </br>
+        Carlos Alonso Delgado Murillo
+        </p>
       
       </div>
     </div>
