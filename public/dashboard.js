@@ -57,6 +57,39 @@ async function parseApiResponse(response) {
   return { isJson: false, raw: await response.text() };
 }
 
+function getCurrentAdminUser() {
+  return sessionStorage.getItem('tauro_admin_usuario') || '';
+}
+
+function buildAuditHeaders() {
+  const headers = { 'Content-Type': 'application/json' };
+  const usuario = getCurrentAdminUser();
+  if (usuario) {
+    headers['x-admin-usuario'] = usuario;
+  }
+  return headers;
+}
+
+async function registrarAuditoria(movimiento) {
+  const usuario = getCurrentAdminUser();
+  if (!usuario) return;
+  try {
+    await fetch('/api/auditoria', {
+      method: 'POST',
+      headers: buildAuditHeaders(),
+      body: JSON.stringify({ movimiento, usuario }),
+    });
+  } catch (error) {
+    console.warn('No se pudo enviar auditoría:', error.message);
+  }
+}
+
+async function cerrarSesion() {
+  await registrarAuditoria('salida_plataforma');
+  sessionStorage.removeItem('tauro_admin_usuario');
+  window.location.href = '/';
+}
+
 // ==================== Contribuyente helpers ====================
 function getContribuyenteName(row) {
   return row.NombreCompleto || [row.Nombre, row.ApellidoPaterno, row.ApellidoMaterno].filter(Boolean).join(' ') || 'Sin nombre';
@@ -432,6 +465,7 @@ async function obtenerPagoPorRecibo(recibo) {
 async function imprimirReciboDePago(recibo) {
   const pago = await obtenerPagoPorRecibo(recibo);
   if (!pago) throw new Error('No se encontró el recibo para imprimir.');
+  await registrarAuditoria('reimpresion_recibo');
   imprimirPago(pago);
 }
 
@@ -478,6 +512,13 @@ function toggleOpcionesMenu(forceOpen = null) {
 function cerrarOpcionesMenu() {
   toggleOpcionesMenu(false);
 }
+
+document.addEventListener('DOMContentLoaded', () => {
+  const logoutButton = document.getElementById('btnCerrarSesion');
+  if (logoutButton) {
+    logoutButton.addEventListener('click', cerrarSesion);
+  }
+});
 
 async function seleccionarContribuyenteYConsultar(idContribuyente) {
   currentContribuyenteId = Number(idContribuyente);
@@ -548,7 +589,9 @@ async function buscarAdeudosContribuyente() {
   }
   showMessage('pagoStatus', 'Buscando adeudos por nombre...');
   try {
-    const response = await fetch(`/api/contribuyentes/adeudos/buscar?term=${encodeURIComponent(term)}`);
+    const response = await fetch(`/api/contribuyentes/adeudos/buscar?term=${encodeURIComponent(term)}`, {
+      headers: buildAuditHeaders(),
+    });
     const data = await response.json();
     if (!response.ok || !data.success) throw new Error(data.message || 'No fue posible buscar adeudos.');
     currentAdeudos = data.data ?? [];
@@ -582,7 +625,9 @@ async function consultarAdeudos() {
   currentContribuyenteId = idContribuyente;
   showMessage('pagoStatus', 'Consultando adeudos...');
   try {
-    const response = await fetch(`/api/contribuyentes/${idContribuyente}/adeudos`);
+    const response = await fetch(`/api/contribuyentes/${idContribuyente}/adeudos`, {
+      headers: buildAuditHeaders(),
+    });
     const data = await response.json();
     if (!response.ok || !data.success) throw new Error(data.message || 'No fue posible consultar adeudos.');
     currentAdeudos = data.adeudos ?? [];
@@ -654,7 +699,7 @@ async function pagarSeleccionados() {
   try {
     const response = await fetch(`/api/contribuyentes/${idContribuyente}/pagos`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: buildAuditHeaders(),
       body: JSON.stringify(payload)
     });
     const data = await response.json();

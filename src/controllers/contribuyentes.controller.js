@@ -1,4 +1,5 @@
 const { getConnection, sql } = require('../config/database');
+const { writeAudit } = require('../utils/auditLogger');
 
 const DB_NAME = 'Ingresos';
 
@@ -47,6 +48,10 @@ function toDateOnlySql(value) {
   if (!value) return null;
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function getAuditUser(req) {
+  return String(req.headers['x-admin-usuario'] || req.headers['x-audit-usuario'] || req.body?.usuario || req.query?.usuario || '').trim() || 'SIN_USUARIO';
 }
 
 // ==================== Consultas auxiliares ====================
@@ -174,13 +179,19 @@ async function buscarAdeudosContribuyente(req, res) {
     const request = pool.request();
     request.input('likeTerm', sql.VarChar, `%${term}%`);
     const result = await request.query(buildAdeudosContribuyenteQuery('AND c.NombreCompleto LIKE @likeTerm'));
-    return res.json({
+    const response = {
       success: true,
       term,
       total: result.recordset.length,
       totalAdeudo: calculateAdeudoTotal(result.recordset),
       data: result.recordset,
-    });
+    };
+    try {
+      await writeAudit({ movimiento: 'consulta_adeudo', usuario: getAuditUser(req) });
+    } catch (auditError) {
+      console.warn('No se pudo registrar auditoría de consulta de adeudo:', auditError.message);
+    }
+    return res.json(response);
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
@@ -292,11 +303,19 @@ async function consultarAdeudos(req, res) {
       .query(buildAdeudosContribuyenteQuery('AND c.IdContribuyente = @idContribuyente'));
 
     const adeudos = adeudosResult.recordset;
-    return res.json({
+    const response = {
       success: true,
       adeudos,
       totalAdeudos: calculateAdeudoTotal(adeudos),
-    });
+    };
+
+    try {
+      await writeAudit({ movimiento: 'consulta_adeudo', usuario: getAuditUser(req) });
+    } catch (auditError) {
+      console.warn('No se pudo registrar auditoría de consulta de adeudo:', auditError.message);
+    }
+
+    return res.json(response);
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
@@ -472,6 +491,12 @@ async function pagarAdeudos(req, res) {
     }
 
     await transaction.commit();
+
+    try {
+      await writeAudit({ movimiento: 'registro_pago', usuario: req.headers['x-admin-usuario'] || claveUsuario || 'SIN_USUARIO' });
+    } catch (auditError) {
+      console.warn('No se pudo registrar auditoría de pago:', auditError.message);
+    }
 
     // Reactivar triggers
     if (pagosTriggersDisabled) {
