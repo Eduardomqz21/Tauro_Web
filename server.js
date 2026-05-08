@@ -5,6 +5,8 @@ const path = require('path');
 const contribuyentesRoutes = require('./src/routes/contribuyentes.routes');
 const dbRoutes = require('./src/routes/db.routes');
 const healthRoutes = require('./src/routes/health.routes');
+const auditRoutes = require('./src/routes/audit.routes');
+const auditLogger = require('./src/utils/auditLogger');
 
 const app = express();
 
@@ -38,7 +40,12 @@ app.get('/', (req, res) => {
 // API del modulo de contribuyentes
 app.use('/api/contribuyentes', contribuyentesRoutes);
 app.use('/api/db', dbRoutes);
+app.use('/api/auditoria', auditRoutes);
 app.use('/api', healthRoutes);
+
+auditLogger.init().catch((err) => {
+    console.warn('No se pudo inicializar el logger de auditoría:', err.message);
+});
 
 // Respuesta JSON para rutas API inexistentes (evita errores de parseo en frontend)
 app.use('/api', (req, res) => {
@@ -64,6 +71,11 @@ app.post('/login', async (req, res) => {
 
         if (result.recordset.length > 0) {
             console.log(`✅ ACCESO CONCEDIDO: ${user}`);
+            try {
+                await auditLogger.writeAudit({ movimiento: 'inicio_sesion', usuario: user });
+            } catch (auditErr) {
+                console.warn('No se pudo registrar auditoría de inicio de sesión:', auditErr.message);
+            }
             res.json({ success: true });
         } else {
             console.log(`❌ DATOS INCORRECTOS PARA: ${user}`);
