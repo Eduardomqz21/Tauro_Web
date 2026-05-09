@@ -114,9 +114,3 @@ En el módulo de contribuyentes existe un botón **Reparar BD**. Este endpoint d
 - Script para cargar 3 personas test con adeudos pagables  
 - API REST lista para expandir  
 
-##  Próximos Pasos
-
-- [ ] Agregar sistema de autenticación
-- [ ] Integrar Crystal Reports real para impresión de recibos
-- [ ] Agregar más utilidades de mantenimiento/seed
-- [ ] Crear más páginas al frontend
