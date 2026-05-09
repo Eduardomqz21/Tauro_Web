@@ -30,6 +30,22 @@ async function getTableColumns(pool, schema, table) {
   return new Set(result.recordset.map(r => r.COLUMN_NAME));
 }
 
+async function getComputedColumns(pool, schema, table) {
+  const result = await pool
+    .request()
+    .input('schemaName', sql.VarChar, schema)
+    .input('tableName', sql.VarChar, table)
+    .query(`
+      SELECT c.name AS COLUMN_NAME
+      FROM [${DB_NAME}].sys.columns c
+      INNER JOIN [${DB_NAME}].sys.tables t ON c.object_id = t.object_id
+      INNER JOIN [${DB_NAME}].sys.schemas s ON t.schema_id = s.schema_id
+      WHERE s.name = @schemaName AND t.name = @tableName AND c.is_computed = 1
+    `);
+
+  return new Set(result.recordset.map(r => r.COLUMN_NAME));
+}
+
 // ==================== Helpers de datos ====================
 function parseAmount(value) {
   if (value == null) return 0;
@@ -42,6 +58,97 @@ function trimTo(value, len, defaultValue = '') {
   const s = String(value).trim();
   if (!s) return defaultValue;
   return typeof len === 'number' ? s.slice(0, len) : s;
+}
+
+function removeAccents(value) {
+  return String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+
+function normalizeName(value, len) {
+  const clean = removeAccents(trimTo(value, len));
+  return clean ? clean.toUpperCase() : '';
+}
+
+function buildAltaContribuyenteErrors(payload) {
+  const errors = [];
+  const idContribuyente = Number(payload.IdContribuyente);
+  const personaMoralRaw = payload.PersonaMoral;
+  const personaMoral = personaMoralRaw === '' || personaMoralRaw == null ? null : Number(personaMoralRaw);
+  const rfc = trimTo(payload.RFC, 15).toUpperCase();
+  const nombre = normalizeName(payload.Nombre, 100);
+  const apellidoPaterno = normalizeName(payload.ApellidoPaterno, 50);
+  const apellidoMaterno = normalizeName(payload.ApellidoMaterno, 50);
+  const sexo = trimTo(payload.Sexo, 1).toUpperCase();
+  const domicilio = trimTo(payload.Domicilio, 60);
+  const colonia = trimTo(payload.Colonia, 40);
+  const cp = trimTo(payload.CP, 5);
+  const ciudad = trimTo(payload.Ciudad, 40);
+  const municipio = trimTo(payload.Municipio, 50);
+  const estado = trimTo(payload.Estado, 50);
+  const pais = trimTo(payload.Pais, 50);
+  const email = trimTo(payload.Email, 50);
+  const telefonoCasa = trimTo(payload.TelefonoCasa, 15);
+  const telefonoTrabajo = trimTo(payload.TelefonoTrabajo, 15);
+  const claveUsuario = trimTo(payload.ClaveUsuario, 3);
+  const idSistema = payload.IdSistema === '' || payload.IdSistema == null ? null : Number(payload.IdSistema);
+
+  if (!Number.isInteger(idContribuyente) || idContribuyente <= 0) {
+    errors.push('IdContribuyente debe ser un entero mayor a cero.');
+  }
+
+  if (!rfc) {
+    errors.push('RFC es obligatorio.');
+  } else if (rfc.length < 10 || rfc.length > 15) {
+    errors.push('RFC debe tener entre 10 y 15 caracteres.');
+  }
+
+  if (personaMoral === null || !Number.isInteger(personaMoral) || ![0, 1].includes(personaMoral)) {
+    errors.push('Selecciona un tipo de persona válido.');
+  }
+
+  if (!nombre) {
+    errors.push('Nombre es obligatorio.');
+  }
+
+  if (personaMoral === 0) {
+    if (!apellidoPaterno) errors.push('Apellido paterno es obligatorio para persona física.');
+    if (!apellidoMaterno) errors.push('Apellido materno es obligatorio para persona física.');
+    if (!sexo) errors.push('Sexo es obligatorio para persona física.');
+  }
+
+  if (!domicilio) errors.push('Domicilio es obligatorio.');
+  if (!colonia) errors.push('Colonia es obligatoria.');
+  if (!cp) {
+    errors.push('Código Postal es obligatorio.');
+  } else if (!/^[0-9]{5}$/.test(cp)) {
+    errors.push('Código Postal debe contener exactamente 5 dígitos.');
+  }
+  if (!ciudad) errors.push('Ciudad es obligatoria.');
+  if (!municipio) errors.push('Municipio es obligatorio.');
+  if (!estado) errors.push('Estado es obligatorio.');
+  if (!pais) errors.push('País es obligatorio.');
+
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    errors.push('Email no es válido.');
+  }
+
+  if (telefonoCasa && !/^[0-9\-\+\(\)\s]{7,15}$/.test(telefonoCasa)) {
+    errors.push('Teléfono Casa solo puede contener números, espacios y símbolos comunes.');
+  }
+
+  if (telefonoTrabajo && !/^[0-9\-\+\(\)\s]{7,15}$/.test(telefonoTrabajo)) {
+    errors.push('Teléfono Trabajo solo puede contener números, espacios y símbolos comunes.');
+  }
+
+  if (claveUsuario && claveUsuario.length > 3) {
+    errors.push('ClaveUsuario no puede exceder 3 caracteres.');
+  }
+
+  if (idSistema !== null && (!Number.isInteger(idSistema) || idSistema < 0)) {
+    errors.push('IdSistema debe ser un entero válido.');
+  }
+
+  return errors;
 }
 
 function toDateOnlySql(value) {
@@ -201,6 +308,7 @@ async function altaContribuyente(req, res) {
   try {
     const pool = await getConnection();
     const columns = await getTableColumns(pool, 'dbo', 'PadronContribuyentes');
+    const computedColumns = await getComputedColumns(pool, 'dbo', 'PadronContribuyentes');
 
     const payload = {
       IdContribuyente: req.body.IdContribuyente,
@@ -230,15 +338,44 @@ async function altaContribuyente(req, res) {
       IdSistema: req.body.IdSistema,
     };
 
-    if (columns.has('IdContribuyente') && !payload.IdContribuyente) {
+    const validationErrors = buildAltaContribuyenteErrors(payload);
+    if (validationErrors.length) {
       return res.status(400).json({
         success: false,
-        message: 'IdContribuyente es obligatorio para el alta.',
+        message: 'Revisa los datos del alta.',
+        errors: validationErrors,
       });
     }
 
+    payload.IdContribuyente = Number(payload.IdContribuyente);
+    payload.RFC = trimTo(payload.RFC, 15).toUpperCase();
+    payload.Nombre = normalizeName(payload.Nombre, 100);
+    payload.ApellidoPaterno = normalizeName(payload.ApellidoPaterno, 50);
+    payload.ApellidoMaterno = normalizeName(payload.ApellidoMaterno, 50);
+    payload.NombreCompleto = trimTo([payload.Nombre, payload.ApellidoPaterno, payload.ApellidoMaterno].filter(Boolean).join(' '), 150);
+    payload.PersonaMoral = Number(payload.PersonaMoral);
+    payload.Sexo = trimTo(payload.Sexo, 1).toUpperCase();
+    payload.RegimenFiscal = trimTo(payload.RegimenFiscal, 5);
+    payload.Domicilio = trimTo(payload.Domicilio, 60);
+    payload.Exterior = trimTo(payload.Exterior, 50);
+    payload.Interior = trimTo(payload.Interior, 50);
+    payload.Colonia = trimTo(payload.Colonia, 40);
+    payload.Cruce1 = trimTo(payload.Cruce1, 60);
+    payload.Cruce2 = trimTo(payload.Cruce2, 60);
+    payload.Ciudad = trimTo(payload.Ciudad, 40);
+    payload.Municipio = trimTo(payload.Municipio, 50);
+    payload.Estado = trimTo(payload.Estado, 50);
+    payload.Pais = trimTo(payload.Pais, 50);
+    payload.CP = trimTo(payload.CP, 5);
+    payload.TelefonoCasa = trimTo(payload.TelefonoCasa, 15);
+    payload.TelefonoTrabajo = trimTo(payload.TelefonoTrabajo, 15);
+    payload.Email = trimTo(payload.Email, 50);
+    payload.ClaveUsuario = trimTo(payload.ClaveUsuario, 3).toUpperCase();
+    payload.IdSistema = payload.IdSistema == null || payload.IdSistema === '' ? null : Number(payload.IdSistema);
+
     const insertableEntries = Object.entries(payload).filter(([key, value]) => {
       if (!columns.has(key)) return false;
+      if (computedColumns.has(key)) return false;
       if (value == null) return false;
       if (typeof value === 'string' && value.trim() === '') return false;
       return true;

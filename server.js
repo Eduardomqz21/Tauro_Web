@@ -10,20 +10,78 @@ const auditLogger = require('./src/utils/auditLogger');
 
 const app = express();
 
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_MAX_ATTEMPTS = 8;
+const loginAttempts = new Map();
+
+function getClientIp(req) {
+    const forwarded = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+    return forwarded || req.ip || req.socket?.remoteAddress || 'unknown';
+}
+
+function loginAttemptKey(req, user) {
+    return `${getClientIp(req)}::${String(user || '').toUpperCase()}`;
+}
+
+function getLoginAttemptState(key) {
+    const now = Date.now();
+    const current = loginAttempts.get(key);
+    if (!current) return { count: 0, firstAttemptAt: now };
+    if (now - current.firstAttemptAt > LOGIN_WINDOW_MS) {
+        return { count: 0, firstAttemptAt: now };
+    }
+    return current;
+}
+
+function registerFailedLogin(key) {
+    const state = getLoginAttemptState(key);
+    loginAttempts.set(key, { count: state.count + 1, firstAttemptAt: state.firstAttemptAt });
+}
+
+function clearLoginFailures(key) {
+    loginAttempts.delete(key);
+}
+
+function getRetryAfterSeconds(key) {
+    const state = getLoginAttemptState(key);
+    if (state.count < LOGIN_MAX_ATTEMPTS) return 0;
+    const elapsed = Date.now() - state.firstAttemptAt;
+    return Math.max(1, Math.ceil((LOGIN_WINDOW_MS - elapsed) / 1000));
+}
+
 // Middleware para procesar JSON y formularios
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.disable('x-powered-by');
+app.set('trust proxy', 1);
+app.use(express.json({ limit: '100kb' }));
+app.use(express.urlencoded({ extended: true, limit: '100kb' }));
+app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    if (req.secure) {
+        res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+    next();
+});
+app.use((req, res, next) => {
+    const enforceHttps = String(process.env.ENFORCE_HTTPS || '').toLowerCase() === 'true';
+    if (enforceHttps && !req.secure) {
+        return res.status(426).json({ success: false, message: 'HTTPS requerido.' });
+    }
+    next();
+});
 
 // --- CONFIGURACIÓN DE SQL SERVER ---
 const dbConfig = {
     user: process.env.DB_USER,
     password: process.env.DB_PASSWORD,
     server: process.env.DB_SERVER,
-    database: process.env.DB_DATABASE, // Asegúrate que en el .env diga DB_DATABASE=Tauro_Web
+    database: process.env.DB_DATABASE,
     port: parseInt(process.env.DB_PORT) || 1433,
     options: {
-        encrypt: false, 
-        trustServerCertificate: true
+        encrypt: String(process.env.DB_ENCRYPT || '').toLowerCase() === 'true',
+        trustServerCertificate: String(process.env.DB_TRUST_SERVER_CERTIFICATE || 'true').toLowerCase() !== 'false'
     }
 };
 
@@ -57,20 +115,30 @@ app.use('/api', (req, res) => {
 
 // Ruta de login modificada (Lógica de cls_Contribuyentes)
 app.post('/login', async (req, res) => {
-    const { user, pass } = req.body;
-    console.log(`Verificando en DB a: [${user}] con clave: [${pass}]`);
+    const user = String(req.body?.user || '').trim();
+    const pass = String(req.body?.pass || '');
+    const attemptKey = loginAttemptKey(req, user);
+
+    if (!user || !pass || user.length > 100 || pass.length > 200) {
+        return res.status(400).json({ success: false, message: 'Solicitud de autenticación inválida.' });
+    }
+
+    const retryAfterSeconds = getRetryAfterSeconds(attemptKey);
+    if (retryAfterSeconds > 0) {
+        res.setHeader('Retry-After', String(retryAfterSeconds));
+        return res.status(429).json({ success: false, message: 'Demasiados intentos. Intenta de nuevo más tarde.' });
+    }
 
     try {
         let pool = await sql.connect(dbConfig);
         
-        // USAMOS TRIM() para ignorar espacios en blanco al final de las celdas
         const result = await pool.request()
             .input('u', sql.VarChar, user)
             .input('p', sql.VarChar, pass)
-            .query('SELECT * FROM Usuarios WHERE RTRIM(NombreUsuario) = @u AND RTRIM(Password) = @p');
+            .query('SELECT TOP 1 1 AS ok FROM Usuarios WHERE RTRIM(NombreUsuario) = @u AND RTRIM(Password) = @p');
 
         if (result.recordset.length > 0) {
-            console.log(`✅ ACCESO CONCEDIDO: ${user}`);
+            clearLoginFailures(attemptKey);
             try {
                 await auditLogger.writeAudit({ movimiento: 'inicio_sesion', usuario: user });
             } catch (auditErr) {
@@ -78,12 +146,12 @@ app.post('/login', async (req, res) => {
             }
             res.json({ success: true });
         } else {
-            console.log(`❌ DATOS INCORRECTOS PARA: ${user}`);
-            res.json({ success: false, message: "Usuario o clave no coinciden en DB" });
+            registerFailedLogin(attemptKey);
+            res.status(401).json({ success: false, message: 'Credenciales inválidas.' });
         }
     } catch (err) {
-        console.error("Error en consulta:", err.message);
-        res.status(500).json({ success: false });
+        console.error('Error de autenticación:', err.message);
+        res.status(500).json({ success: false, message: 'No se pudo completar el inicio de sesión.' });
     }
 });
 
@@ -98,7 +166,7 @@ const PORT = process.env.PORT || 3000;
 
 app.listen(PORT, () => {
     console.log('==============================================');
-    console.log(`🚀 Servidor Tauro_Web activo en: http://localhost:${PORT}`);
-    console.log(`🗄️  Conectando a DB: ${dbConfig.database}`);
+    console.log(`Servidor Tauro_Web activo en: http://localhost:${PORT}`);
+    console.log(`Base de datos configurada: ${dbConfig.database}`);
     console.log('==============================================');
 });

@@ -49,6 +49,239 @@ function showMessage(elementId, message, isError = false) {
   el.className = `mt-3 text-sm ${isError ? 'text-red-700' : 'text-emerald-700'}`;
 }
 
+function trimValue(value) {
+  return String(value ?? '').trim();
+}
+
+function removeAccents(value) {
+  return String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+
+function normalizeNameValue(value) {
+  return removeAccents(trimValue(value)).toUpperCase();
+}
+
+function normalizeAltaPayload(payload) {
+  const normalized = { ...payload };
+  normalized.IdContribuyente = trimValue(payload.IdContribuyente);
+  normalized.RFC = trimValue(payload.RFC).toUpperCase();
+  normalized.Nombre = normalizeNameValue(payload.Nombre);
+  normalized.ApellidoPaterno = normalizeNameValue(payload.ApellidoPaterno);
+  normalized.ApellidoMaterno = normalizeNameValue(payload.ApellidoMaterno);
+  normalized.PersonaMoral = trimValue(payload.PersonaMoral);
+  normalized.Sexo = trimValue(payload.Sexo).toUpperCase();
+  normalized.RegimenFiscal = trimValue(payload.RegimenFiscal);
+  normalized.Domicilio = trimValue(payload.Domicilio);
+  normalized.Exterior = trimValue(payload.Exterior);
+  normalized.Interior = trimValue(payload.Interior);
+  normalized.Colonia = trimValue(payload.Colonia);
+  normalized.Cruce1 = trimValue(payload.Cruce1);
+  normalized.Cruce2 = trimValue(payload.Cruce2);
+  normalized.CP = trimValue(payload.CP);
+  normalized.Ciudad = trimValue(payload.Ciudad);
+  normalized.Municipio = trimValue(payload.Municipio);
+  normalized.Estado = trimValue(payload.Estado);
+  normalized.Pais = trimValue(payload.Pais);
+  normalized.Email = trimValue(payload.Email);
+  normalized.TelefonoCasa = trimValue(payload.TelefonoCasa);
+  normalized.TelefonoTrabajo = trimValue(payload.TelefonoTrabajo);
+  normalized.ClaveUsuario = trimValue(payload.ClaveUsuario).toUpperCase();
+  normalized.IdSistema = trimValue(payload.IdSistema);
+  return normalized;
+}
+
+function validateAltaPayload(payload) {
+  const errors = [];
+  const idContribuyente = Number(payload.IdContribuyente);
+  const personaMoral = payload.PersonaMoral === '' ? null : Number(payload.PersonaMoral);
+
+  if (!Number.isInteger(idContribuyente) || idContribuyente <= 0) {
+    errors.push('IdContribuyente debe ser un entero mayor a cero.');
+  }
+
+  if (!payload.RFC) {
+    errors.push('RFC es obligatorio.');
+  } else if (payload.RFC.length < 10 || payload.RFC.length > 15) {
+    errors.push('RFC debe tener entre 10 y 15 caracteres.');
+  }
+
+  if (personaMoral === null || !Number.isInteger(personaMoral) || ![0, 1].includes(personaMoral)) {
+    errors.push('Selecciona un tipo de persona válido.');
+  }
+
+  if (!payload.Nombre) {
+    errors.push('Nombre es obligatorio.');
+  }
+
+  if (personaMoral === 0) {
+    if (!payload.ApellidoPaterno) errors.push('Apellido paterno es obligatorio para persona física.');
+    if (!payload.ApellidoMaterno) errors.push('Apellido materno es obligatorio para persona física.');
+    if (!payload.Sexo) errors.push('Sexo es obligatorio para persona física.');
+  }
+
+  if (!payload.Domicilio) errors.push('Domicilio es obligatorio.');
+  if (!payload.Colonia) errors.push('Colonia es obligatoria.');
+  if (!payload.CP) {
+    errors.push('Código Postal es obligatorio.');
+  } else if (!/^[0-9]{5}$/.test(payload.CP)) {
+    errors.push('Código Postal debe contener exactamente 5 dígitos.');
+  }
+  if (!payload.Ciudad) errors.push('Ciudad es obligatoria.');
+  if (!payload.Municipio) errors.push('Municipio es obligatorio.');
+  if (!payload.Estado) errors.push('Estado es obligatorio.');
+  if (!payload.Pais) errors.push('País es obligatorio.');
+
+  if (payload.Email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payload.Email)) {
+    errors.push('Email no es válido.');
+  }
+
+  if (payload.TelefonoCasa && !/^[0-9\-\+\(\)\s]{7,15}$/.test(payload.TelefonoCasa)) {
+    errors.push('Teléfono Casa solo puede contener números, espacios y símbolos comunes.');
+  }
+
+  if (payload.TelefonoTrabajo && !/^[0-9\-\+\(\)\s]{7,15}$/.test(payload.TelefonoTrabajo)) {
+    errors.push('Teléfono Trabajo solo puede contener números, espacios y símbolos comunes.');
+  }
+
+  if (payload.ClaveUsuario && payload.ClaveUsuario.length > 3) {
+    errors.push('ClaveUsuario no puede exceder 3 caracteres.');
+  }
+
+  if (payload.IdSistema && !/^[0-9]+$/.test(payload.IdSistema)) {
+    errors.push('IdSistema debe ser numérico.');
+  }
+
+  return errors;
+}
+
+async function showValidationErrors(title, errors) {
+  const html = `<div class="text-left"><ul class="list-disc pl-5 space-y-1">${errors.map(error => `<li>${escapeHtml(error)}</li>`).join('')}</ul></div>`;
+  if (typeof Swal !== 'undefined') {
+    await Swal.fire({
+      icon: 'error',
+      title,
+      html,
+      confirmButtonText: 'Entendido'
+    });
+    return;
+  }
+  if (notify) {
+    await notify.error(title, errors.join('\n'));
+    return;
+  }
+  alert(`${title}\n\n${errors.join('\n')}`);
+}
+
+function buildPrintableAltaHtml(info) {
+  const fields = [
+    ['IdContribuyente', info.idContribuyente],
+    ['RFC', info.rfc],
+    ['Tipo persona', info.tipoPersona],
+    ['Nombre', info.nombre],
+    ['Apellido paterno', info.apellidoPaterno],
+    ['Apellido materno', info.apellidoMaterno],
+    ['Domicilio', info.domicilio],
+    ['Colonia', info.colonia],
+    ['CP', info.cp],
+    ['Ciudad', info.ciudad],
+    ['Municipio', info.municipio],
+    ['Estado', info.estado],
+    ['Pais', info.pais],
+    ['Email', info.email],
+    ['Telefono casa', info.telefonoCasa],
+    ['Telefono trabajo', info.telefonoTrabajo],
+    ['Clave usuario', info.claveUsuario],
+    ['Fecha registro', info.fechaRegistro]
+  ];
+
+  const rows = fields.map(([label, value]) => `
+    <tr>
+      <td style="padding:8px;border:1px solid #d1d5db;font-weight:600;background:#f8fafc;">${escapeHtml(label)}</td>
+      <td style="padding:8px;border:1px solid #d1d5db;">${escapeHtml(toText(value))}</td>
+    </tr>
+  `).join('');
+
+  return `<!DOCTYPE html>
+<html lang="es">
+<head><meta charset="UTF-8"><title>Comprobante de Alta</title></head>
+<body style="font-family:Arial,sans-serif;padding:20px;color:#0f172a;">
+  <h2 style="margin:0 0 8px 0;">Comprobante de Alta de Contribuyente</h2>
+  <p style="margin:0 0 16px 0;color:#475569;">Sistema Tauro Web</p>
+  <table style="width:100%;border-collapse:collapse;font-size:14px;">${rows}</table>
+  <script>window.onload=function(){window.print();}</script>
+</body>
+</html>`;
+}
+
+function printAltaComprobante(info) {
+  const printWindow = window.open('', '_blank', 'width=900,height=700');
+  if (!printWindow) throw new Error('No se pudo abrir la ventana de impresión. Revisa el bloqueador de ventanas emergentes.');
+  printWindow.document.write(buildPrintableAltaHtml(info));
+  printWindow.document.close();
+}
+
+function buildAltaInfoForDialog(payload, data) {
+  const saved = data?.data || {};
+  return {
+    idContribuyente: saved.IdContribuyente ?? payload.IdContribuyente,
+    rfc: saved.RFC ?? payload.RFC,
+    tipoPersona: Number(saved.PersonaMoral ?? payload.PersonaMoral) === 1 ? 'Moral' : 'Fisica',
+    nombre: saved.Nombre ?? payload.Nombre,
+    apellidoPaterno: saved.ApellidoPaterno ?? payload.ApellidoPaterno,
+    apellidoMaterno: saved.ApellidoMaterno ?? payload.ApellidoMaterno,
+    domicilio: saved.Domicilio ?? payload.Domicilio,
+    colonia: saved.Colonia ?? payload.Colonia,
+    cp: saved.CP ?? payload.CP,
+    ciudad: saved.Ciudad ?? payload.Ciudad,
+    municipio: saved.Municipio ?? payload.Municipio,
+    estado: saved.Estado ?? payload.Estado,
+    pais: saved.Pais ?? payload.Pais,
+    email: saved.Email ?? payload.Email,
+    telefonoCasa: saved.TelefonoCasa ?? payload.TelefonoCasa,
+    telefonoTrabajo: saved.TelefonoTrabajo ?? payload.TelefonoTrabajo,
+    claveUsuario: saved.ClaveUsuario ?? payload.ClaveUsuario,
+    fechaRegistro: formatDate(saved.FechaAlta || new Date().toISOString())
+  };
+}
+
+async function showAltaSuccessDialog(info) {
+  const html = `
+    <div class="text-left text-sm text-slate-700 space-y-1">
+      <p><strong>IdContribuyente:</strong> ${escapeHtml(toText(info.idContribuyente))}</p>
+      <p><strong>RFC:</strong> ${escapeHtml(toText(info.rfc))}</p>
+      <p><strong>Tipo persona:</strong> ${escapeHtml(toText(info.tipoPersona))}</p>
+      <p><strong>Nombre:</strong> ${escapeHtml(toText([info.nombre, info.apellidoPaterno, info.apellidoMaterno].filter(Boolean).join(' ')))}</p>
+      <p><strong>Domicilio:</strong> ${escapeHtml(toText(info.domicilio))}</p>
+      <p><strong>Colonia:</strong> ${escapeHtml(toText(info.colonia))}</p>
+      <p><strong>CP:</strong> ${escapeHtml(toText(info.cp))}</p>
+      <p><strong>Ciudad:</strong> ${escapeHtml(toText(info.ciudad))}</p>
+      <p><strong>Fecha registro:</strong> ${escapeHtml(toText(info.fechaRegistro))}</p>
+    </div>
+  `;
+
+  if (typeof Swal !== 'undefined') {
+    const result = await Swal.fire({
+      icon: 'success',
+      title: 'Contribuyente registrado',
+      html,
+      showDenyButton: true,
+      confirmButtonText: 'Cerrar',
+      denyButtonText: 'Imprimir comprobante'
+    });
+    if (result.isDenied) {
+      printAltaComprobante(info);
+    }
+    return;
+  }
+
+  if (notify) {
+    await notify.success('Contribuyente registrado', `IdContribuyente: ${toText(info.idContribuyente)}`);
+    return;
+  }
+
+  alert(`Contribuyente registrado\nIdContribuyente: ${toText(info.idContribuyente)}`);
+}
+
 async function parseApiResponse(response) {
   const contentType = (response.headers.get('content-type') || '').toLowerCase();
   if (contentType.includes('application/json')) {
@@ -332,7 +565,7 @@ async function showAboutDialog() {
       <p class="text-sm text-slate-600">Incluye una reparación compatible de BD para equipos con triggers legacy desactualizados.</p>
       <div class="pt-2 text-sm text-slate-500">
         <p class="font-semibold text-slate-700">Créditos</p>
-        <p>Desarrollo y soporte: Eduardo Isaias Parra Marquez<br>Carlos Alonso Delgado Murillo</p>
+        <p>Desarrollo y soporte:<br>Eduardo Isaias Parra Marquez<br>Carlos Alonso Delgado Murillo</p>
       </div>
     </div>
   `;
@@ -791,9 +1024,22 @@ async function consultarHistorialPagos(soloIdContribuyente = false) {
 async function guardarContribuyente(event) {
   event.preventDefault();
   const formData = new FormData(event.target);
-  const payload = Object.fromEntries(formData.entries());
-  payload.IdContribuyente = Number(payload.IdContribuyente || 0);
-  payload.PersonaMoral = payload.PersonaMoral === '' ? null : Number(payload.PersonaMoral);
+  const payload = normalizeAltaPayload(Object.fromEntries(formData.entries()));
+  const errors = validateAltaPayload(payload);
+
+  if (errors.length) {
+    showMessage('altaStatus', 'Revisa los datos capturados.', true);
+    await showValidationErrors('Error de validación', errors);
+    return;
+  }
+
+  payload.IdContribuyente = Number(payload.IdContribuyente);
+  payload.PersonaMoral = Number(payload.PersonaMoral);
+  if (payload.IdSistema !== '') {
+    payload.IdSistema = Number(payload.IdSistema);
+  } else {
+    delete payload.IdSistema;
+  }
 
   showMessage('altaStatus', 'Guardando contribuyente...');
   try {
@@ -806,7 +1052,8 @@ async function guardarContribuyente(event) {
     if (!response.ok || !data.success) throw new Error(data.message || 'No fue posible guardar el contribuyente.');
     currentContribuyenteId = payload.IdContribuyente;
     showMessage('altaStatus', 'Contribuyente guardado correctamente.');
-    if (notify) notify.toast('Contribuyente guardado correctamente.', 'success');
+    const altaInfo = buildAltaInfoForDialog(payload, data);
+    await showAltaSuccessDialog(altaInfo);
     event.target.reset();
   } catch (error) {
     showMessage('altaStatus', error.message, true);
