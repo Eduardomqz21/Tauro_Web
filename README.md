@@ -41,7 +41,7 @@ npm install
 ```
 
 ### 2. Configurar Variables de Entorno
-Edita el archivo `.env` con tus credenciales de SQL Server:
+Edita el archivo `.env` (puedes tomar como base `.env.example`) con tus credenciales de SQL Server:
 ```env
 DB_USER=tu_usuario
 DB_PASSWORD=tu_contraseña
@@ -49,6 +49,9 @@ DB_SERVER=tu_servidor
 DB_DATABASE=tu_base_de_datos
 DB_PORT=1433
 PORT=3000
+ENFORCE_HTTPS=false
+DB_ENCRYPT=false
+DB_TRUST_SERVER_CERTIFICATE=true
 ```
 
 ### 3. Iniciar el Servidor
@@ -99,16 +102,17 @@ En el módulo de contribuyentes existe un botón **Reparar BD**. Este endpoint d
 
 ##  Características Actuales
 
-✅ Servidor backend funcional  
-✅ Página web de prueba con diseño moderno  
-✅ Verificación de estado del servidor  
-✅ Conexión a SQL Server  
-✅ Pago de adeudos con historial sincronizado  
-✅ Botón para reparar la BD en equipos desactualizados  
-✅ Botón de acerca de con créditos  
-✅ Impresión de recibo desde la alerta de pago  
-✅ Script para cargar 3 personas test con adeudos pagables  
-✅ API REST lista para expandir  
+- Servidor backend funcional  
+- Página web de prueba con diseño moderno y responsive  
+- Alta de contribuyentes con validaciones obligatorias  
+- Verificación de estado del servidor  
+- Conexión a SQL Server  
+- Pago de adeudos con historial sincronizado  
+- Botón para reparar la BD en equipos desactualizados  
+- Botón de acerca de con créditos  
+- Impresión de recibo desde la alerta de pago  
+- Script para cargar 3 personas test con adeudos pagables  
+- API REST lista para expandir  
 
 ##  Próximos Pasos
 

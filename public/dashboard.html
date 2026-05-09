@@ -9,7 +9,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
 </head>
 
-<body class="font-[Manrope] min-h-screen bg-slate-100 text-slate-900">
+<body class="font-[Manrope] min-h-screen bg-slate-100 text-slate-900 overflow-x-hidden">
   <div class="relative overflow-hidden">
     <div class="absolute -top-20 -left-16 w-72 h-72 bg-cyan-200 rounded-full blur-3xl opacity-60"></div>
     <div class="absolute top-24 -right-16 w-72 h-72 bg-emerald-200 rounded-full blur-3xl opacity-50"></div>
@@ -69,7 +69,7 @@
       </div>
       <p id="searchStatus" class="mt-3 text-sm text-slate-500"></p>
       <div class="mt-4 overflow-auto">
-        <table class="min-w-full text-sm">
+        <table class="min-w-[920px] text-sm">
           <thead class="bg-slate-100 text-left">
             <tr>
               <th class="px-3 py-2">Id</th>
@@ -131,7 +131,7 @@
 
     <section id="modAlta" class="module-panel hidden bg-white rounded-2xl shadow-md border border-slate-200 p-5">
       <h2 class="text-xl font-bold mb-4">Alta de Contribuyentes</h2>
-      <form id="formAlta" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+      <form id="formAlta" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3" novalidate>
         <input name="IdContribuyente" type="number" class="rounded-xl border border-slate-300 px-3 py-2" placeholder="IdContribuyente *" title="Número entero (bigint)" required>
         <input name="RFC" type="text" maxlength="15" class="rounded-xl border border-slate-300 px-3 py-2" placeholder="RFC (máx 15)" title="RFC - máximo 15 caracteres">
         <input name="Nombre" type="text" maxlength="100" class="rounded-xl border border-slate-300 px-3 py-2" placeholder="Nombre (máx 100)" title="Nombre - máximo 100 caracteres">
@@ -181,7 +181,7 @@
       </div>
 
       <div class="mt-4 overflow-auto">
-        <table class="min-w-full text-sm">
+        <table class="min-w-[920px] text-sm">
           <thead class="bg-slate-100 text-left">
             <tr>
               <th class="px-3 py-2">Pagar</th>
@@ -226,7 +226,7 @@
       <p id="historialStatus" class="mt-3 text-sm text-slate-500"></p>
 
       <div class="mt-4 overflow-auto">
-        <table class="min-w-full text-sm">
+        <table class="min-w-[920px] text-sm">
           <thead class="bg-slate-100 text-left">
             <tr>
               <th class="px-3 py-2">Recibo</th>
@@ -268,106 +268,6 @@
   <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
   <script src="swal-utils.js"></script>
   <script src="dashboard.js"></script>
-
-  <script>
-    // Validación en tiempo real para campos numéricos
-    document.addEventListener('DOMContentLoaded', function() {
-      const formAlta = document.getElementById('formAlta');
-      
-      // Campos que solo deben aceptar números
-      const numericFields = {
-        'CP': { min: 0, max: 99999, pattern: /^[0-9]*$/, title: 'Solo números' },
-        'TelefonoCasa': { pattern: /^[0-9\-\+\(\)\s]*$/, title: 'Solo números y caracteres especiales' },
-        'TelefonoTrabajo': { pattern: /^[0-9\-\+\(\)\s]*$/, title: 'Solo números y caracteres especiales' },
-        'IdContribuyente': { min: 1, pattern: /^[0-9]*$/, title: 'Solo números positivos' },
-        'IdSistema': { pattern: /^[0-9]*$/, title: 'Solo números' }
-      };
-
-      // Aplicar validación a campos de texto con pattern
-      Object.keys(numericFields).forEach(fieldName => {
-        const field = formAlta.querySelector(`[name="${fieldName}"]`);
-        if (field && field.type !== 'number') {
-          field.addEventListener('input', function(e) {
-            const config = numericFields[fieldName];
-            if (config.pattern && !config.pattern.test(this.value)) {
-              // Remover caracteres inválidos
-              this.value = this.value.replace(/[^0-9\-\+\(\)\s]/g, '');
-            }
-          });
-        }
-      });
-
-      // Validar números enteros sin decimales
-      const integerFields = ['IdContribuyente', 'IdSistema'];
-      integerFields.forEach(fieldName => {
-        const field = formAlta.querySelector(`[name="${fieldName}"]`);
-        if (field && field.type === 'number') {
-          field.addEventListener('input', function(e) {
-            if (this.value && this.value.includes('.')) {
-              this.value = Math.floor(this.value);
-            }
-          });
-        }
-      });
-
-      // Validar CP solo números
-      const cpField = formAlta.querySelector('[name="CP"]');
-      if (cpField) {
-        cpField.addEventListener('input', function() {
-          this.value = this.value.replace(/[^0-9]/g, '').substring(0, 5);
-        });
-      }
-
-      // Validación al enviar el formulario
-      formAlta.addEventListener('submit', function(e) {
-        e.preventDefault();
-        
-        const formData = new FormData(formAlta);
-        const data = Object.fromEntries(formData);
-        
-        // Validaciones básicas
-        let errors = [];
-        
-        if (!data.IdContribuyente) {
-          errors.push('IdContribuyente es requerido');
-        }
-        
-        if (data.CP && data.CP.length > 5) {
-          errors.push('CP no puede exceder 5 caracteres');
-        }
-        
-        if (data.CP && !/^[0-9]*$/.test(data.CP)) {
-          errors.push('CP solo debe contener números');
-        }
-        
-        if (data.TelefonoCasa && data.TelefonoCasa.length > 15) {
-          errors.push('Teléfono Casa no puede exceder 15 caracteres');
-        }
-        
-        if (data.TelefonoTrabajo && data.TelefonoTrabajo.length > 15) {
-          errors.push('Teléfono Trabajo no puede exceder 15 caracteres');
-        }
-        
-        if (data.Email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.Email) && data.Email.length > 0) {
-          errors.push('Email no es válido');
-        }
-        
-        if (errors.length > 0) {
-          Swal.fire({
-            icon: 'error',
-            title: 'Error de validación',
-            html: errors.join('<br>'),
-            confirmButtonColor: '#dc2626'
-          });
-          return;
-        }
-        
-        // Si pasa todas las validaciones, enviar el formulario
-        console.log('Datos validados:', data);
-        // Aquí iría la lógica para enviar los datos al servidor
-      });
-    });
-  </script>
 </body>
 
 </html>
