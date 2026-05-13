@@ -1087,6 +1087,24 @@ function bindEvents() {
     cerrarOpcionesMenu();
     await showAboutDialog();
   });
+  document.getElementById('btnIniciarTourPrueba')?.addEventListener('click', async () => {
+    cerrarOpcionesMenu();
+    if (typeof window.startTourPrueba === 'function') {
+      try {
+        await window.startTourPrueba();
+      } catch (error) {
+        console.error('Error al iniciar el tour de prueba:', error);
+        const message = error?.message || 'No fue posible iniciar el tour de prueba.';
+        showMessage('pagoStatus', message, true);
+        if (notify) await notify.error('No se pudo iniciar el tour', message);
+      }
+      return;
+    }
+
+    const message = 'Driver.js no está disponible en este momento.';
+    showMessage('pagoStatus', message, true);
+    if (notify) await notify.error('Tour no disponible', message);
+  });
   document.getElementById('btnRepararBD')?.addEventListener('click', async () => {
     cerrarOpcionesMenu();
     await repairDatabase();

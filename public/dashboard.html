@@ -7,6 +7,7 @@
   <title>Modulo Contribuyentes</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/driver.js@latest/dist/driver.css">
 </head>
 
 <body class="font-[Manrope] min-h-screen bg-slate-100 text-slate-900 overflow-x-hidden">
@@ -40,6 +41,11 @@
           <button id="btnAcercaDe" class="rounded-2xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-left p-5">
             <p class="text-lg font-bold text-slate-900">Acerca de</p>
             <p class="mt-1 text-sm text-slate-600">Ver información del sistema y créditos del proyecto.</p>
+          </button>
+
+          <button id="btnIniciarTourPrueba" class="rounded-2xl border border-cyan-200 bg-cyan-50 hover:bg-cyan-100 text-left p-5">
+            <p class="text-lg font-bold text-cyan-900">Iniciar Tour de Prueba</p>
+            <p class="mt-1 text-sm text-cyan-800">Recorrido guiado con datos ficticios para mostrar el flujo completo.</p>
           </button>
 
           <button id="btnRepararBD" class="rounded-2xl border border-amber-200 bg-amber-50 hover:bg-amber-100 text-left p-5">
@@ -267,6 +273,8 @@
 
   <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
   <script src="swal-utils.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/driver.js@latest/dist/driver.js.iife.js"></script>
+  <script src="tour.js"></script>
   <script src="dashboard.js"></script>
 </body>
 
