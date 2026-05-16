@@ -75,12 +75,12 @@ flowchart LR
 
 | Middleware | Implementacion | Efecto |
 |---|---|---|
-| JSON body parser | express.json({ limit: '100kb' }) | Parsea payload JSON |
-| URL-encoded parser | express.urlencoded({ extended: true, limit: '100kb' }) | Parsea formularios |
-| Hardening headers | X-Content-Type-Options, X-Frame-Options, Referrer-Policy, Permissions-Policy | Endurece superficie HTTP |
-| HSTS condicional | Strict-Transport-Security si req.secure | Refuerza transporte seguro |
-| Enforce HTTPS opcional | ENFORCE_HTTPS=true | Rechaza trafico no TLS con 426 |
-| Static files | express.static(public) | Sirve frontend |
+| JSON body parser | `express.json({ limit: '100kb' })` | Parsea payload JSON |
+| URL-encoded parser | `express.urlencoded({ extended: true, limit: '100kb' })` | Parsea formularios |
+| Hardening headers | `X-Content-Type-Options, X-Frame-Options, Referrer-Policy, Permissions-Policy` | Endurece superficie HTTP |
+| HSTS condicional | `Strict-Transport-Security si req.secure` | Refuerza transporte seguro |
+| Enforce HTTPS opcional | `ENFORCE_HTTPS=true` | Rechaza trafico no TLS con 426 |
+| Static files | `express.static(public)` | Sirve frontend |
 
 ### 5.2 Mapeo de rutas
 
