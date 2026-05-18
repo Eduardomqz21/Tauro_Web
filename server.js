@@ -5,7 +5,7 @@ const contribuyentesRoutes = require('./src/routes/contribuyentes.routes');
 const dbRoutes = require('./src/routes/db.routes');
 const healthRoutes = require('./src/routes/health.routes');
 const auditRoutes = require('./src/routes/audit.routes');
-const { login } = require('./src/controllers/auth.controller');
+const { login, loginLimiter } = require('./src/controllers/auth.controller');
 const verifyToken = require('./src/middleware/verifyToken');
 const auditLogger = require('./src/utils/auditLogger');
 const JWT_SECRET = require('./src/config/jwtSecret');
@@ -82,7 +82,7 @@ app.get('/', (req, res) => {
 });
 
 // API del modulo de contribuyentes
-app.post('/login', login);
+app.post('/login', loginLimiter, login);
 
 app.post('/logout', (req, res) => {
     res.setHeader('Set-Cookie', 'tauro_admin_token=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0');

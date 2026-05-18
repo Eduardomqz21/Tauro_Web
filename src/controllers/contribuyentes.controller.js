@@ -530,20 +530,10 @@ async function pagarAdeudos(req, res) {
   const recaudadora = trimTo(req.body.Recaudadora || '001', 3);
   const primerAdeudo = normalizedAdeudos[0];
 
-  let pagosSinCuentaTriggersDisabled = false;
-  let adeudosTriggersDisabled = false;
-  let pagosTriggersDisabled = false;
-
   try {
-    // Desactivar triggers
-    await pool.request().query('DISABLE TRIGGER ALL ON dbo.PagosSinCuenta;');
-    pagosSinCuentaTriggersDisabled = true;
-    await pool.request().query('DISABLE TRIGGER ALL ON dbo.Adeudos;');
-    adeudosTriggersDisabled = true;
-    await pool.request().query('DISABLE TRIGGER ALL ON dbo.Pagos;');
-    pagosTriggersDisabled = true;
-
     await transaction.begin();
+
+    await new sql.Request(transaction).query("EXEC sp_set_session_context @key = N'SkipLegacyTriggers', @value = 1;");
 
     // 1. Insertar en PagosSinCuenta
     const pagoSinCuentaReq = new sql.Request(transaction);
@@ -635,20 +625,6 @@ async function pagarAdeudos(req, res) {
       console.warn('No se pudo registrar auditoría de pago:', auditError.message);
     }
 
-    // Reactivar triggers
-    if (pagosTriggersDisabled) {
-      await pool.request().query('ENABLE TRIGGER ALL ON dbo.Pagos;');
-      pagosTriggersDisabled = false;
-    }
-    if (adeudosTriggersDisabled) {
-      await pool.request().query('ENABLE TRIGGER ALL ON dbo.Adeudos;');
-      adeudosTriggersDisabled = false;
-    }
-    if (pagosSinCuentaTriggersDisabled) {
-      await pool.request().query('ENABLE TRIGGER ALL ON dbo.PagosSinCuenta;');
-      pagosSinCuentaTriggersDisabled = false;
-    }
-
     return res.json({
       success: true,
       message: 'Pago registrado correctamente.',
@@ -662,17 +638,6 @@ async function pagarAdeudos(req, res) {
       try { await transaction.rollback(); } catch (rollbackError) {
         console.warn('WARN: error en rollback (conexión puede estar cerrada):', rollbackError.message);
       }
-    }
-
-    // Reactivar triggers
-    if (pagosTriggersDisabled) {
-      try { await pool.request().query('ENABLE TRIGGER ALL ON dbo.Pagos;'); } catch (e) { console.warn('WARN: no se pudieron reactivar triggers de Pagos:', e.message); }
-    }
-    if (adeudosTriggersDisabled) {
-      try { await pool.request().query('ENABLE TRIGGER ALL ON dbo.Adeudos;'); } catch (e) { console.warn('WARN: no se pudieron reactivar triggers de Adeudos:', e.message); }
-    }
-    if (pagosSinCuentaTriggersDisabled) {
-      try { await pool.request().query('ENABLE TRIGGER ALL ON dbo.PagosSinCuenta;'); } catch (e) { console.warn('WARN: no se pudieron reactivar triggers de PagosSinCuenta:', e.message); }
     }
 
     console.error('Error en pagarAdeudos:', error);
