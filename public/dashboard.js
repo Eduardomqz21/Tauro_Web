@@ -5,6 +5,7 @@ let currentSelectedRow = null;
 let currentHistorialPagos = [];
 let currentPagoDetalle = null;
 const notify = window.TauroSwal;
+const AUTH_TOKEN_STORAGE_KEY = 'tauro_admin_token';
 
 // ==================== Utilidades ====================
 function currency(value) {
@@ -294,8 +295,21 @@ function getCurrentAdminUser() {
   return sessionStorage.getItem('tauro_admin_usuario') || '';
 }
 
-function buildAuditHeaders() {
-  const headers = { 'Content-Type': 'application/json' };
+function getAuthToken() {
+  return sessionStorage.getItem(AUTH_TOKEN_STORAGE_KEY) || '';
+}
+
+function clearAuthSession() {
+  sessionStorage.removeItem('tauro_admin_usuario');
+  sessionStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+}
+
+function buildApiHeaders(extraHeaders = {}) {
+  const headers = { ...extraHeaders };
+  const token = getAuthToken();
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
   const usuario = getCurrentAdminUser();
   if (usuario) {
     headers['x-admin-usuario'] = usuario;
@@ -303,13 +317,28 @@ function buildAuditHeaders() {
   return headers;
 }
 
+async function apiRequest(url, options = {}) {
+  const response = await fetch(url, {
+    ...options,
+    headers: buildApiHeaders(options.headers || {}),
+  });
+
+  if (response.status === 401) {
+    clearAuthSession();
+    window.location.href = '/';
+    throw new Error('Sesión expirada o token inválido. Vuelve a iniciar sesión.');
+  }
+
+  return response;
+}
+
 async function registrarAuditoria(movimiento) {
   const usuario = getCurrentAdminUser();
   if (!usuario) return;
   try {
-    await fetch('/api/auditoria', {
+    await apiRequest('/api/auditoria', {
       method: 'POST',
-      headers: buildAuditHeaders(),
+      headers: buildApiHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ movimiento, usuario }),
     });
   } catch (error) {
@@ -319,7 +348,12 @@ async function registrarAuditoria(movimiento) {
 
 async function cerrarSesion() {
   await registrarAuditoria('salida_plataforma');
-  sessionStorage.removeItem('tauro_admin_usuario');
+  try {
+    await fetch('/logout', { method: 'POST' });
+  } catch (error) {
+    console.warn('No se pudo cerrar la sesión en servidor:', error.message);
+  }
+  clearAuthSession();
   window.location.href = '/';
 }
 
@@ -591,7 +625,7 @@ async function repairDatabase() {
 
   showMessage('pagoStatus', 'Reparando base de datos...');
   try {
-    const response = await fetch('/api/db/repair', { method: 'POST' });
+    const response = await apiRequest('/api/db/repair', { method: 'POST' });
     const data = await response.json();
     if (!response.ok || !data.success) throw new Error(data.message || 'No se pudo reparar la base de datos.');
 
@@ -688,7 +722,7 @@ function imprimirDetallePagoActual() {
 
 async function obtenerPagoPorRecibo(recibo) {
   if (!recibo) return null;
-  const response = await fetch(`/api/contribuyentes/historial-pagos?recibo=${encodeURIComponent(recibo)}&limit=1`);
+  const response = await apiRequest(`/api/contribuyentes/historial-pagos?recibo=${encodeURIComponent(recibo)}&limit=1`);
   const parsed = await parseApiResponse(response);
   if (!parsed.isJson) throw new Error('La API devolvió HTML al consultar el recibo.');
   if (!response.ok || !parsed.data.success) throw new Error(parsed.data.message || 'No se pudo obtener el recibo para imprimir.');
@@ -711,7 +745,7 @@ async function buscarContribuyentes() {
   }
   showMessage('searchStatus', 'Buscando...');
   try {
-    const response = await fetch(`/api/contribuyentes?term=${encodeURIComponent(term)}`);
+    const response = await apiRequest(`/api/contribuyentes?term=${encodeURIComponent(term)}`);
     const data = await response.json();
     if (!response.ok || !data.success) throw new Error(data.message || 'No fue posible buscar contribuyentes.');
     currentSearchResults = data.data ?? [];
@@ -822,8 +856,8 @@ async function buscarAdeudosContribuyente() {
   }
   showMessage('pagoStatus', 'Buscando adeudos por nombre...');
   try {
-    const response = await fetch(`/api/contribuyentes/adeudos/buscar?term=${encodeURIComponent(term)}`, {
-      headers: buildAuditHeaders(),
+    const response = await apiRequest(`/api/contribuyentes/adeudos/buscar?term=${encodeURIComponent(term)}`, {
+      headers: buildApiHeaders(),
     });
     const data = await response.json();
     if (!response.ok || !data.success) throw new Error(data.message || 'No fue posible buscar adeudos.');
@@ -858,8 +892,8 @@ async function consultarAdeudos() {
   currentContribuyenteId = idContribuyente;
   showMessage('pagoStatus', 'Consultando adeudos...');
   try {
-    const response = await fetch(`/api/contribuyentes/${idContribuyente}/adeudos`, {
-      headers: buildAuditHeaders(),
+    const response = await apiRequest(`/api/contribuyentes/${idContribuyente}/adeudos`, {
+      headers: buildApiHeaders(),
     });
     const data = await response.json();
     if (!response.ok || !data.success) throw new Error(data.message || 'No fue posible consultar adeudos.');
@@ -930,9 +964,9 @@ async function pagarSeleccionados() {
 
   showMessage('pagoStatus', 'Registrando pago...');
   try {
-    const response = await fetch(`/api/contribuyentes/${idContribuyente}/pagos`, {
+    const response = await apiRequest(`/api/contribuyentes/${idContribuyente}/pagos`, {
       method: 'POST',
-      headers: buildAuditHeaders(),
+      headers: buildApiHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload)
     });
     const data = await response.json();
@@ -1006,7 +1040,7 @@ async function consultarHistorialPagos(soloIdContribuyente = false) {
 
   showMessage('historialStatus', 'Consultando historial de pagos...');
   try {
-    const response = await fetch(`/api/contribuyentes/historial-pagos?${params.toString()}`);
+    const response = await apiRequest(`/api/contribuyentes/historial-pagos?${params.toString()}`);
     const parsed = await parseApiResponse(response);
     if (!parsed.isJson) throw new Error('La API devolvió HTML en lugar de JSON. Verifica que el servidor esté reiniciado y que la ruta exista.');
     const data = parsed.data;
@@ -1043,9 +1077,9 @@ async function guardarContribuyente(event) {
 
   showMessage('altaStatus', 'Guardando contribuyente...');
   try {
-    const response = await fetch('/api/contribuyentes', {
+    const response = await apiRequest('/api/contribuyentes', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: buildApiHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload)
     });
     const data = await response.json();
