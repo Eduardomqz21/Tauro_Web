@@ -38,12 +38,13 @@ async function cmdAceptar_Click() {
 
         const data = await response.json();
 
-        if (data.success) {
+        if (response.ok && data.success && data.token) {
             // Login exitoso
             sessionStorage.setItem('tauro_admin_usuario', txtUsuario.value.trim());
+            sessionStorage.setItem('tauro_admin_token', data.token);
             window.location.href = '/dashboard'; 
         } else {
-            await notify.error("Acceso denegado", "Usuario o contraseña incorrectos.");
+            await notify.error("Acceso denegado", data.message || "Usuario o contraseña incorrectos.");
         }
     } catch (error) {
         console.error("Error en la conexión:", error);
