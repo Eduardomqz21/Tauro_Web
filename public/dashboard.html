@@ -29,10 +29,10 @@
     </div>
   </header>
 
-  <div id="opcionesMenu" class="hidden fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-sm p-4 sm:p-6">
+  <div id="opcionesMenu" role="dialog" aria-modal="true" aria-labelledby="tituloOpciones" class="hidden fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-sm p-4 sm:p-6">
     <div class="h-full w-full max-w-6xl mx-auto rounded-2xl border border-slate-200 bg-white shadow-2xl p-5 sm:p-7 flex flex-col">
       <div class="flex items-center justify-between border-b border-slate-200 pb-3">
-        <h2 class="text-xl sm:text-2xl font-extrabold text-slate-900">Opciones</h2>
+        <h2 id="tituloOpciones" class="text-xl sm:text-2xl font-extrabold text-slate-900">Opciones</h2>
         <button id="btnCerrarOpcionesMenu" class="rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 px-3 py-2 text-sm font-semibold">Cerrar</button>
       </div>
 
@@ -59,15 +59,15 @@
 
   <main class="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 pb-10 grid gap-6">
     <section class="bg-white rounded-2xl shadow-md border border-slate-200 p-3 sm:p-4">
-      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-        <button id="tabBusqueda" class="tab-btn rounded-xl px-3 py-2 text-sm font-semibold bg-teal-700 text-white">Busqueda</button>
-        <button id="tabAlta" class="tab-btn rounded-xl px-3 py-2 text-sm font-semibold bg-slate-100 text-slate-700">Alta</button>
-        <button id="tabPagos" class="tab-btn rounded-xl px-3 py-2 text-sm font-semibold bg-slate-100 text-slate-700">Adeudos y Pago</button>
-        <button id="tabHistorial" class="tab-btn rounded-xl px-3 py-2 text-sm font-semibold bg-slate-100 text-slate-700">Historial de Pagos</button>
+      <div role="tablist" class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <button id="tabBusqueda" role="tab" aria-selected="true" class="tab-btn rounded-xl px-3 py-2 text-sm font-semibold bg-teal-700 text-white">Busqueda</button>
+        <button id="tabAlta" role="tab" aria-selected="false" class="tab-btn rounded-xl px-3 py-2 text-sm font-semibold bg-slate-100 text-slate-700">Alta</button>
+        <button id="tabPagos" role="tab" aria-selected="false" class="tab-btn rounded-xl px-3 py-2 text-sm font-semibold bg-slate-100 text-slate-700">Adeudos y Pago</button>
+        <button id="tabHistorial" role="tab" aria-selected="false" class="tab-btn rounded-xl px-3 py-2 text-sm font-semibold bg-slate-100 text-slate-700">Historial de Pagos</button>
       </div>
     </section>
 
-    <section id="modBusqueda" class="module-panel bg-white rounded-2xl shadow-md border border-slate-200 p-5">
+    <section id="modBusqueda" role="tabpanel" class="module-panel bg-white rounded-2xl shadow-md border border-slate-200 p-5">
       <h2 class="text-xl font-bold mb-4">Busqueda de Contribuyentes</h2>
       <div class="grid sm:grid-cols-4 gap-3">
         <input id="searchTerm" type="text" class="sm:col-span-3 rounded-xl border border-slate-300 px-3 py-2" placeholder="Captura RFC exacto o nombre completo">
@@ -135,7 +135,7 @@
       </div>
     </section>
 
-    <section id="modAlta" class="module-panel hidden bg-white rounded-2xl shadow-md border border-slate-200 p-5">
+    <section id="modAlta" role="tabpanel" class="module-panel hidden bg-white rounded-2xl shadow-md border border-slate-200 p-5">
       <h2 class="text-xl font-bold mb-4">Alta de Contribuyentes</h2>
       <form id="formAlta" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3" novalidate>
         <input name="IdContribuyente" type="number" class="rounded-xl border border-slate-300 px-3 py-2" placeholder="IdContribuyente *" title="Número entero (bigint)" required>
@@ -176,7 +176,7 @@
       <p id="altaStatus" class="mt-3 text-sm text-slate-500"></p>
     </section>
 
-    <section id="modPagos" class="module-panel hidden bg-white rounded-2xl shadow-md border border-slate-200 p-5">
+    <section id="modPagos" role="tabpanel" class="module-panel hidden bg-white rounded-2xl shadow-md border border-slate-200 p-5">
       <h2 class="text-xl font-bold mb-4">Consulta de Adeudos y Pago</h2>
       <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 items-center">
         <input id="adeudosTermino" class="rounded-xl border border-slate-300 px-3 py-2" placeholder="Buscar por nombre o apellido">
@@ -220,7 +220,7 @@
       <p id="pagoStatus" class="mt-3 text-sm text-slate-500"></p>
     </section>
 
-    <section id="modHistorial" class="module-panel hidden bg-white rounded-2xl shadow-md border border-slate-200 p-5">
+    <section id="modHistorial" role="tabpanel" class="module-panel hidden bg-white rounded-2xl shadow-md border border-slate-200 p-5">
       <h2 class="text-xl font-bold mb-4">Consulta de Historial de Pagos</h2>
 
       <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -259,10 +259,10 @@
 
   </main>
 
-  <section id="pagoDetalleModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 p-4">
+  <section id="pagoDetalleModal" role="dialog" aria-modal="true" aria-labelledby="tituloPagoDetalle" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 p-4">
     <div class="w-full max-w-3xl rounded-2xl bg-white shadow-xl border border-slate-200">
       <div class="flex items-center justify-between border-b border-slate-200 px-5 py-4">
-        <h3 class="text-lg font-bold">Detalle Completo del Pago</h3>
+        <h3 id="tituloPagoDetalle" class="text-lg font-bold">Detalle Completo del Pago</h3>
         <button id="btnCerrarDetallePago" class="rounded-lg bg-slate-100 px-3 py-1 text-sm font-semibold text-slate-700 hover:bg-slate-200">Cerrar</button>
       </div>
 
