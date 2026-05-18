@@ -7,6 +7,17 @@ let currentPagoDetalle = null;
 const notify = window.TauroSwal;
 const AUTH_TOKEN_STORAGE_KEY = 'tauro_admin_token';
 
+function getAdminClave() {
+  return sessionStorage.getItem('tauro_admin_clave') || 'WEB';
+}
+
+function syncPagoClaveUsuario() {
+  const input = document.getElementById('pagoClaveUsuario');
+  if (input) {
+    input.value = getAdminClave();
+  }
+}
+
 // ==================== Utilidades ====================
 function currency(value) {
   const number = Number(value ?? 0);
@@ -588,6 +599,8 @@ function openModule(moduleName) {
       tabs[key].classList.toggle('text-white', isActive);
     }
   });
+
+  syncPagoClaveUsuario();
 }
 
 // ==================== Diálogos ====================
@@ -956,9 +969,19 @@ async function pagarSeleccionados() {
     if (!confirmed) return;
   }
 
+  const caja = document.getElementById('pagoCaja')?.value || '';
+  if (!caja) {
+    showMessage('pagoStatus', 'Debe seleccionar una caja para registrar el pago', true);
+    if (notify?.warning) {
+      await notify.warning('Caja requerida', 'Debe seleccionar una caja para registrar el pago');
+    }
+    return;
+  }
+
   const payload = {
     adeudos: seleccionados,
-    ClaveUsuario: document.getElementById('pagoClaveUsuario')?.value.trim() || 'WEB',
+    Caja: caja,
+    ClaveUsuario: getAdminClave(),
     Referencia: document.getElementById('pagoReferencia')?.value.trim() || ''
   };
 
@@ -1179,4 +1202,5 @@ window.imprimirPagoHistorial = imprimirPagoHistorial;
 // Inicializar
 setupTabs();
 bindEvents();
+syncPagoClaveUsuario();
 openModule('busqueda');
