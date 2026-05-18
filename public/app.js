@@ -42,7 +42,7 @@ async function cmdAceptar_Click() {
             // Login exitoso
             sessionStorage.setItem('tauro_admin_usuario', txtUsuario.value.trim());
             sessionStorage.setItem('tauro_admin_token', data.token);
-            window.location.href = '/dashboard'; 
+            window.location.replace('/dashboard'); 
         } else {
             await notify.error("Acceso denegado", data.message || "Usuario o contraseña incorrectos.");
         }
