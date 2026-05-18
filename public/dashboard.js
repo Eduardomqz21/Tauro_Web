@@ -624,44 +624,7 @@ async function showAboutDialog() {
   }
 }
 
-async function repairDatabase() {
-  const confirmed = typeof notify !== 'undefined'
-    ? await notify.confirm({
-        title: 'Reparar base de datos',
-        text: 'Esto desactiva triggers legacy incompatibles para que el flujo de pagos funcione en este equipo.',
-        confirmButtonText: 'Sí, reparar',
-        cancelButtonText: 'Cancelar',
-        icon: 'warning'
-      })
-    : confirm('Esto desactiva triggers legacy incompatibles. ¿Continuar?');
-
-  if (!confirmed) return;
-
-  showMessage('pagoStatus', 'Reparando base de datos...');
-  try {
-    const response = await apiRequest('/api/db/repair', { method: 'POST' });
-    const data = await response.json();
-    if (!response.ok || !data.success) throw new Error(data.message || 'No se pudo reparar la base de datos.');
-
-    const stepsText = Array.isArray(data.steps) && data.steps.length
-      ? data.steps.map(step => `${step.table}: ${step.action}`).join('<br>')
-      : 'Sin pasos reportados.';
-
-    showMessage('pagoStatus', 'Base de datos reparada correctamente.');
-    if (typeof Swal !== 'undefined') {
-      await Swal.fire({
-        icon: 'success',
-        title: 'BD reparada',
-        html: `${data.message}<hr class="my-3 border-slate-200">${stepsText}`,
-        confirmButtonText: 'Aceptar'
-      });
-    }
-  } catch (error) {
-    console.error('Error en repairDatabase:', error);
-    showMessage('pagoStatus', error.message, true);
-    if (typeof notify !== 'undefined') await notify.error('No se pudo reparar la BD', error.message);
-  }
-}
+// `repairDatabase` moved to admin.js
 
 // ==================== Pago detalle (modal) ====================
 function abrirDetallePago(row) {
@@ -1078,6 +1041,13 @@ async function consultarHistorialPagos(soloIdContribuyente = false) {
   }
 }
 
+function verificarPermisosAdmin() {
+  const isAdmin = sessionStorage.getItem('tauro_admin_is_admin') === 'true';
+  if (isAdmin) {
+    document.getElementById('btnIrAdmin')?.classList.remove('hidden');
+  }
+}
+
 // ==================== Alta contribuyente ====================
 async function guardarContribuyente(event) {
   event.preventDefault();
@@ -1163,10 +1133,7 @@ function bindEvents() {
     showMessage('pagoStatus', message, true);
     if (notify) await notify.error('Tour no disponible', message);
   });
-  document.getElementById('btnRepararBD')?.addEventListener('click', async () => {
-    cerrarOpcionesMenu();
-    await repairDatabase();
-  });
+  document.getElementById('btnIrAdmin')?.addEventListener('click', () => { window.location.href = '/admin'; });
   document.getElementById('btnHistorialPagos')?.addEventListener('click', () => consultarHistorialPagos(false));
   document.getElementById('btnIrHistorialDesdePagos')?.addEventListener('click', irAHistorialDesdePagos);
   document.getElementById('btnCerrarDetallePago')?.addEventListener('click', cerrarDetallePago);
@@ -1224,3 +1191,4 @@ setupTabs();
 bindEvents();
 syncPagoClaveUsuario();
 openModule('busqueda');
+verificarPermisosAdmin();

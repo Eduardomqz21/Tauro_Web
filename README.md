@@ -10,7 +10,9 @@ Tauro_Web/
 ├── public/                # FRONTEND (Archivos estáticos)
 │   ├── index.html        # Página principal
 │   ├── dashboard.html    # Módulo de contribuyentes
+│   ├── admin.html        # Módulo de administración
 │   ├── dashboard.js      # Lógica de búsqueda, adeudos, pagos e historial
+│   ├── admin.js          # Visualización de usuarios y auditoría
 │   ├── styles.css        # Estilos CSS
 │   └── app.js            # JavaScript del cliente
 │
@@ -76,6 +78,9 @@ Accede a: **http://localhost:3000**
 ### 6. Reparar BD
 En el módulo de contribuyentes existe un botón **Reparar BD**. Este endpoint desactiva los triggers legacy de `PagosSinCuenta`, `Adeudos` y `Pagos` para que el flujo de pagos funcione en equipos con una BD desactualizada o con triggers incompatibles.
 
+### 7. Módulo de Administración
+El módulo de administración vive en `admin.html` y se usa para visualizar usuarios, auditoría del sistema y acciones de mantenimiento. La gestión de usuarios es de solo lectura: no se permite crear ni modificar cuentas desde la UI.
+
 ##  Tecnologías
 
 ### Frontend
@@ -99,6 +104,8 @@ En el módulo de contribuyentes existe un botón **Reparar BD**. Este endpoint d
 - `POST /api/contribuyentes/:id/pagos` - Registrar pagos
 - `GET /api/contribuyentes/historial-pagos` - Consultar historial de pagos
 - `POST /api/db/repair` - Reparar compatibilidad de la BD con el flujo de pagos
+- `GET /api/admin` - Listar usuarios del módulo de administración
+- `GET /api/admin/auditoria` - Consultar auditoría filtrable por fecha
 
 ##  Características Actuales
 

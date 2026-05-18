@@ -47,10 +47,14 @@ async function login(req, res) {
         const result = await pool.request()
             .input('u', sql.VarChar(100), user)
             .input('p', sql.VarChar(200), pass)
-            .query('SELECT TOP 1 1 AS ok FROM Usuarios WHERE RTRIM(NombreUsuario) = @u AND RTRIM(Password) = @p');
+            .query("SELECT TOP 1 ClaveUsuario, Niveles, Grupo FROM Usuarios WHERE RTRIM(NombreUsuario) = @u AND RTRIM(Password) = @p");
 
         if (result.recordset.length > 0) {
-            const token = jwt.sign({ user }, JWT_SECRET, {
+            const usuarioDb = result.recordset[0];
+            const claveUsuario = String(usuarioDb.ClaveUsuario || '').trim();
+            const isAdmin = usuarioDb.Niveles?.startsWith('11111') || usuarioDb.Grupo === 'ADMIN';
+
+            const token = jwt.sign({ user, claveUsuario, isAdmin }, JWT_SECRET, {
                 subject: user,
                 expiresIn: JWT_EXPIRES_IN,
             });
@@ -63,7 +67,7 @@ async function login(req, res) {
 
             res.setHeader('Set-Cookie', serializeAuthCookie(token, req));
 
-            return res.json({ success: true, token, user });
+            return res.json({ success: true, token, user, claveUsuario, isAdmin });
         }
         return res.status(401).json({ success: false, message: 'Credenciales inválidas.' });
     } catch (error) {

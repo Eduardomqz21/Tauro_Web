@@ -11,6 +11,7 @@ function verifyToken(req, res, next) {
 
     try {
         req.auth = jwt.verify(match[1], JWT_SECRET);
+        req.user = req.auth;
         return next();
     } catch (error) {
         const message = error.name === 'TokenExpiredError' ? 'Token expirado.' : 'Token inválido.';
