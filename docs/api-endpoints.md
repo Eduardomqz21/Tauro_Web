@@ -262,7 +262,36 @@ Respuesta:
 }
 ```
 
-## 7. Flujo de rutas en servidor
+## 7. Endpoints de administracion
+
+Base: `/api/admin`
+
+### 7.1 `GET /api/admin`
+
+Lista usuarios para visualizacion en el modulo de administracion.
+
+Respuesta:
+
+```json
+{
+	"success": true,
+	"data": [
+		{ "ClaveUsuario": "ADM", "NombreUsuario": "ADMIN", "Activo": 1, "Grupo": "ADMIN", "FechaAlta": "2026-05-18" }
+	]
+}
+```
+
+### 7.2 `GET /api/admin/auditoria`
+
+Devuelve la bitacora del mes actual con filtro opcional por `fechaInicio` y `fechaFin`.
+
+Ejemplo:
+
+```bash
+GET /api/admin/auditoria?fechaInicio=2026-05-01&fechaFin=2026-05-31
+```
+
+## 8. Flujo de rutas en servidor
 
 ```mermaid
 flowchart TD
@@ -275,7 +304,7 @@ flowchart TD
 	B -->|otra /api| H[404 JSON API]
 ```
 
-## 8. Catalogo rapido de errores
+## 9. Catalogo rapido de errores
 
 | HTTP | Donde aparece | Causa comun |
 |---|---|---|
@@ -286,7 +315,7 @@ flowchart TD
 | `429` | login | Rate limit por IP+usuario |
 | `500` | practicamente todos | Error interno o SQL |
 
-## 9. Ejemplo de consumo con fetch
+## 10. Ejemplo de consumo con fetch
 
 ```js
 const response = await fetch('/api/contribuyentes/historial-pagos?recibo=123&limit=1');

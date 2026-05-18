@@ -10,9 +10,11 @@
 El frontend esta compuesto por vistas estaticas servidas desde `public/`:
 
 - `index.html`: pantalla de inicio de sesion
-- `dashboard.html`: modulo administrativo principal
+- `dashboard.html`: modulo de contribuyentes
+- `admin.html`: modulo de administracion
 - `app.js`: logica del login
 - `dashboard.js`: logica funcional del dashboard
+- `admin.js`: logica de visualizacion del modulo de administracion
 - `styles.css`: estilos complementarios del login
 - `swal-utils.js`: adaptador para notificaciones
 - `tubes-animation.js`: animacion de fondo para login
@@ -23,8 +25,8 @@ No existe framework SPA (React/Vue/Angular). Es JavaScript vanilla con manipulac
 
 | Recurso | Tipo | Donde se usa | Objetivo |
 |---|---|---|---|
-| Tailwind CSS por CDN | CSS utility | `index.html`, `dashboard.html` | Layout rapido y responsive |
-| Google Fonts (Montserrat/Manrope) | Tipografia | `index.html`, `dashboard.html` | Identidad visual |
+| Tailwind CSS por CDN | CSS utility | `index.html`, `dashboard.html`, `admin.html` | Layout rapido y responsive |
+| Google Fonts (Montserrat/Manrope) | Tipografia | `index.html`, `dashboard.html`, `admin.html` | Identidad visual |
 | SweetAlert2 por CDN | UI dialogs | Login y dashboard | Alertas y confirmaciones |
 | threejs-components TubesCursor | Efecto visual | `index.html` | Fondo animado interactivo |
 
@@ -68,6 +70,20 @@ Adicionales:
 
 - menu de opciones (`opcionesMenu`) con acciones `Acerca de` y `Reparar BD`
 - modal de detalle de pago (`pagoDetalleModal`) con accion de impresion
+
+### 3.3 Administracion (`admin.html`)
+
+La vista de administracion es independiente y presenta tabulacion entre usuarios y auditoria.
+
+Elementos clave:
+
+| Elemento | Id | Funcion |
+|---|---|---|
+| Tab usuarios | `tabUsuarios` | Cambia al panel de usuarios |
+| Tab auditoria | `tabAuditoria` | Cambia al panel de auditoria |
+| Tabla usuarios | `tblAdminUsuarios` | Lista usuarios en modo solo lectura |
+| Tabla auditoria | `tblAdminAuditoria` | Lista movimientos con filtros de fecha |
+| Boton reparar | `btnRepararBDAdmin` | Ejecuta mantenimiento de compatibilidad |
 
 ## 4. Componentes funcionales por modulo
 
@@ -144,6 +160,8 @@ Adicionales:
 | Historial | `GET /api/contribuyentes/historial-pagos?...` |
 | Reparar BD | `POST /api/db/repair` |
 | Auditoria UI | `POST /api/auditoria` |
+| Administracion | `GET /api/admin` |
+| Auditoria admin | `GET /api/admin/auditoria?fechaInicio=...&fechaFin=...` |
 
 ## 7. Ejemplo de estructura HTML simplificada
 

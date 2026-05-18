@@ -1,12 +1,15 @@
 require('dotenv').config();
 const express = require('express');
 const path = require('path');
+const jwt = require('jsonwebtoken');
 const contribuyentesRoutes = require('./src/routes/contribuyentes.routes');
 const dbRoutes = require('./src/routes/db.routes');
 const healthRoutes = require('./src/routes/health.routes');
 const auditRoutes = require('./src/routes/audit.routes');
+const adminRoutes = require('./src/routes/admin.routes');
 const { login, loginLimiter } = require('./src/controllers/auth.controller');
 const verifyToken = require('./src/middleware/verifyToken');
+const requireAdmin = require('./src/middleware/requireAdmin');
 const auditLogger = require('./src/utils/auditLogger');
 const JWT_SECRET = require('./src/config/jwtSecret');
 
@@ -42,6 +45,26 @@ function verifyDashboardAccess(req, res, next) {
     try {
         require('jsonwebtoken').verify(token, JWT_SECRET);
         return next();
+    } catch (error) {
+        return res.redirect(302, '/');
+    }
+}
+
+function verifyAdminAccess(req, res, next) {
+    const cookies = parseCookies(req.headers.cookie);
+    const token = cookies.tauro_admin_token;
+
+    if (!token) {
+        return res.redirect(302, '/');
+    }
+
+    try {
+        const payload = jwt.verify(token, JWT_SECRET);
+        if (payload && payload.isAdmin === true) {
+            req.user = payload;
+            return next();
+        }
+        return res.redirect(302, '/dashboard');
     } catch (error) {
         return res.redirect(302, '/');
     }
@@ -89,6 +112,12 @@ app.post('/logout', (req, res) => {
     return res.json({ success: true });
 });
 
+app.get('/admin', verifyAdminAccess, (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+    res.sendFile(path.join(__dirname, 'public', 'admin.html'));
+});
+
+app.use('/api/admin', verifyToken, requireAdmin, adminRoutes);
 app.use('/api', verifyToken);
 app.use('/api/contribuyentes', contribuyentesRoutes);
 app.use('/api/db', dbRoutes);

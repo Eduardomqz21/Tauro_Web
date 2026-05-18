@@ -15,6 +15,7 @@ Tauro_Web es una aplicacion web administrativa para:
 - registro de pagos
 - consulta de historial de pagos
 - auditoria de movimientos
+- administracion en una vista separada para visualizacion y mantenimiento
 
 La arquitectura sigue un enfoque cliente-servidor monolitico:
 
@@ -49,7 +50,8 @@ La arquitectura sigue un enfoque cliente-servidor monolitico:
 | Controlador de auditoria | src/controllers/audit.controller.js | Registro y lectura de bitacora |
 | Logger de auditoria | src/utils/auditLogger.js | Crea/limpia/escribe/lee archivos de auditoria |
 | Login frontend | public/index.html + public/app.js | Captura credenciales y redireccion a dashboard |
-| Dashboard frontend | public/dashboard.html + public/dashboard.js | Operacion de modulos de negocio |
+| Dashboard frontend | public/dashboard.html + public/dashboard.js | Operacion de contribuyentes |
+| Admin frontend | public/admin.html + public/admin.js | Visualizacion de usuarios y auditoria |
 
 ## 4. Flujo de datos (alto nivel)
 
@@ -88,10 +90,13 @@ flowchart LR
 |---|---|---|
 | / | server.js | Entrega index.html |
 | /dashboard | server.js | Entrega dashboard.html |
+| /admin | server.js | Entrega admin.html |
 | /login | server.js | Autenticacion contra tabla Usuarios |
 | /api/contribuyentes | src/routes/contribuyentes.routes.js | CRUD parcial y operaciones de adeudos/pagos |
 | /api/db | src/routes/db.routes.js | Test y reparacion de BD |
 | /api/auditoria | src/routes/audit.routes.js | Registro/lectura de auditoria |
+| /api/admin | src/routes/admin.routes.js | Listado de usuarios |
+| /api/admin/auditoria | src/routes/admin.routes.js | Lectura filtrada de auditoria |
 | /api/health | src/routes/health.routes.js | Estado API |
 
 ### 5.3 Flujo de autenticacion

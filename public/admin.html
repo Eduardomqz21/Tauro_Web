@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="es">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Módulo de Administración</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
+</head>
+
+<body class="font-[Manrope] min-h-screen bg-slate-100 text-slate-900 overflow-x-hidden">
+  <header class="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 pt-8 pb-4">
+    <div class="bg-white/85 backdrop-blur rounded-2xl shadow-md border border-slate-200 px-5 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+      <div>
+        <p class="text-xs uppercase tracking-[0.2em] text-teal-700 font-bold">Administración</p>
+        <h1 class="text-2xl sm:text-3xl font-extrabold">Módulo de Administración</h1>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="btnVolverContribuyentes" class="inline-flex items-center justify-center rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 px-4 py-2 text-sm font-semibold transition-colors">Volver a Contribuyentes</button>
+        <button id="btnCerrarSesionAdmin" class="inline-flex items-center justify-center rounded-xl bg-slate-900 hover:bg-slate-800 text-white px-4 py-2 text-sm font-semibold transition-colors">Cerrar sesión</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 pb-10 grid gap-6">
+    <section class="bg-white rounded-2xl shadow-md border border-slate-200 p-3 sm:p-4">
+      <div role="tablist" class="grid grid-cols-2 gap-2">
+        <button id="tabUsuarios" role="tab" aria-selected="true" class="tab-btn rounded-xl px-3 py-2 text-sm font-semibold bg-teal-700 text-white">Usuarios</button>
+        <button id="tabAuditoria" role="tab" aria-selected="false" class="tab-btn rounded-xl px-3 py-2 text-sm font-semibold bg-slate-100 text-slate-700">Auditoría</button>
+      </div>
+    </section>
+
+    <section id="modUsuarios" role="tabpanel" class="module-panel bg-white rounded-2xl shadow-md border border-slate-200 p-5">
+      <div class="flex items-center justify-between mb-3 gap-2">
+        <p class="font-bold text-lg">Gestión de Usuarios</p>
+      </div>
+
+      <div class="w-full mt-2 overflow-auto">
+        <table id="tablaUsuarios" class="w-full min-w-[720px] text-sm">
+          <thead class="bg-slate-100 text-left">
+            <tr>
+              <th class="px-3 py-2 cursor-pointer hover:bg-slate-200 select-none rounded-tl-lg" onclick="sortTable('tablaUsuarios', 0)">Clave ↕</th>
+              <th class="px-3 py-2 cursor-pointer hover:bg-slate-200 select-none" onclick="sortTable('tablaUsuarios', 1)">Nombre ↕</th>
+              <th class="px-3 py-2 cursor-pointer hover:bg-slate-200 select-none" onclick="sortTable('tablaUsuarios', 2)">Fecha Alta ↕</th>
+              <th class="px-3 py-2 cursor-pointer hover:bg-slate-200 select-none rounded-tr-lg" onclick="sortTable('tablaUsuarios', 3)">Estado ↕</th>
+            </tr>
+          </thead>
+          <tbody id="tblAdminUsuarios"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="modAuditoria" role="tabpanel" class="module-panel hidden bg-white rounded-2xl shadow-md border border-slate-200 p-5">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+        <p class="font-bold text-lg">Auditoría del Sistema</p>
+        <div class="flex flex-wrap items-center gap-2">
+          <input id="auditFechaInicio" type="date" class="rounded-lg border border-slate-300 px-3 py-2 text-xs">
+          <input id="auditFechaFin" type="date" class="rounded-lg border border-slate-300 px-3 py-2 text-xs">
+          <button id="btnFiltrarAuditoria" class="rounded-lg bg-indigo-700 hover:bg-indigo-800 text-white px-3 py-2 text-xs font-semibold">Filtrar</button>
+          <button id="btnRepararBDAdmin" class="rounded-xl bg-amber-600 hover:bg-amber-700 text-white px-3 py-2 text-sm font-semibold">Reparar BD</button>
+        </div>
+      </div>
+      <div class="w-full mt-2 overflow-auto">
+        <table id="tablaAuditoria" class="w-full min-w-[640px] text-sm">
+          <thead class="bg-slate-100 text-left">
+            <tr>
+              <th class="px-3 py-2 cursor-pointer hover:bg-slate-200 select-none rounded-tl-lg" onclick="sortTable('tablaAuditoria', 0)">Fecha ↕</th>
+              <th class="px-3 py-2 cursor-pointer hover:bg-slate-200 select-none" onclick="sortTable('tablaAuditoria', 1)">Hora ↕</th>
+              <th class="px-3 py-2 cursor-pointer hover:bg-slate-200 select-none" onclick="sortTable('tablaAuditoria', 2)">Usuario ↕</th>
+              <th class="px-3 py-2 cursor-pointer hover:bg-slate-200 select-none rounded-tr-lg" onclick="sortTable('tablaAuditoria', 3)">Acción ↕</th>
+            </tr>
+          </thead>
+          <tbody id="tblAdminAuditoria"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <script src="swal-utils.js"></script>
+  <script src="admin.js"></script>
+</body>
+
+</html>
