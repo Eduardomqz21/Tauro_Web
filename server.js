@@ -8,10 +8,9 @@ const auditRoutes = require('./src/routes/audit.routes');
 const { login } = require('./src/controllers/auth.controller');
 const verifyToken = require('./src/middleware/verifyToken');
 const auditLogger = require('./src/utils/auditLogger');
+const JWT_SECRET = require('./src/config/jwtSecret');
 
 const app = express();
-
-const JWT_SECRET = process.env.JWT_SECRET || 'tauro-web-dev-secret';
 
 function parseCookies(cookieHeader) {
     return String(cookieHeader || '')
@@ -111,6 +110,7 @@ app.use('/api', (req, res) => {
 // Ruta para el Dashboard (a donde redirige el app.js si el login es exitoso)
 app.get('/dashboard', (req, res) => {
     // Asegúrate de tener un dashboard.html o cambia el nombre al que uses
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
     res.sendFile(path.join(__dirname, 'public', 'dashboard.html'));
 });
 

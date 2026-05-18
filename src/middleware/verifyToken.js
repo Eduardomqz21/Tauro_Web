@@ -1,6 +1,5 @@
 const jwt = require('jsonwebtoken');
-
-const JWT_SECRET = process.env.JWT_SECRET || 'tauro-web-dev-secret';
+const JWT_SECRET = require('../config/jwtSecret');
 
 function verifyToken(req, res, next) {
     const authHeader = String(req.headers.authorization || '');

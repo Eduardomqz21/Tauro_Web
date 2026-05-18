@@ -1192,6 +1192,25 @@ function bindEvents() {
   });
 }
 
+history.pushState(null, null, window.location.href);
+window.addEventListener('popstate', async () => {
+  history.pushState(null, null, window.location.href);
+
+  if (typeof notify !== 'undefined') {
+    const confirmed = await notify.confirm({
+      title: '¿Deseas cerrar sesión?',
+      text: 'Si sales ahora, tendrás que iniciar sesión otra vez.',
+      confirmButtonText: 'Sí, cerrar sesión',
+      cancelButtonText: 'Permanecer aquí',
+      icon: 'question'
+    });
+
+    if (confirmed) {
+      await cerrarSesion();
+    }
+  }
+});
+
 // Exponer funciones globales necesarias para onclick en HTML
 window.verDetalleBusqueda = verDetalleBusqueda;
 window.seleccionarContribuyenteDesdeBusqueda = seleccionarContribuyenteDesdeBusqueda;

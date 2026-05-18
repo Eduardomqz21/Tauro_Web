@@ -1,10 +1,10 @@
 const jwt = require('jsonwebtoken');
 const { getConnection, sql } = require('../config/database');
 const auditLogger = require('../utils/auditLogger');
+const JWT_SECRET = require('../config/jwtSecret');
 
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_MAX_ATTEMPTS = 8;
-const JWT_SECRET = process.env.JWT_SECRET || 'tauro-web-dev-secret';
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '8h';
 const loginAttempts = new Map();
 
