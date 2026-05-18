@@ -421,10 +421,10 @@ function renderContribuyentes(rows) {
 
   tbody.innerHTML = rows.map((row, index) => `
     <tr class="border-b border-slate-100">
-      <td class="px-3 py-2">${toText(row.IdContribuyente)}</td>
-      <td class="px-3 py-2">${toText(row.RFC)}</td>
-      <td class="px-3 py-2">${getContribuyenteName(row)}</td>
-      <td class="px-3 py-2">${getTipoPersona(row)}</td>
+      <td class="px-3 py-2">${escapeHtml(toText(row.IdContribuyente))}</td>
+      <td class="px-3 py-2">${escapeHtml(toText(row.RFC))}</td>
+      <td class="px-3 py-2">${escapeHtml(toText(getContribuyenteName(row)))}</td>
+      <td class="px-3 py-2">${escapeHtml(toText(getTipoPersona(row)))}</td>
       <td class="px-3 py-2 flex flex-wrap gap-2">
         <button class="px-2 py-1 rounded bg-slate-200 text-slate-800" onclick="verDetalleBusqueda(${index})">Ver ficha</button>
         <button class="px-2 py-1 rounded bg-indigo-700 text-white" onclick="irAHistorialDesdeBusqueda(${index})">Historial</button>
@@ -447,10 +447,10 @@ function renderAdeudos(rows) {
   }
 
   tbody.innerHTML = rows.map((row, index) => {
-    const contribuyente = getAdeudoContribuyente(row);
-    const cuentaDepto = getAdeudoCuenta(row);
-    const concepto = row.Concepto ?? '-';
-    const descripcion = row.ConceptoAdeudo ?? row.Descripcion ?? row.Tipo ?? row.Clave ?? 'Adeudo';
+    const contribuyente = escapeHtml(toText(getAdeudoContribuyente(row)));
+    const cuentaDepto = escapeHtml(toText(getAdeudoCuenta(row)));
+    const concepto = escapeHtml(toText(row.Concepto ?? '-'));
+    const descripcion = escapeHtml(toText(row.ConceptoAdeudo ?? row.Descripcion ?? row.Tipo ?? row.Clave ?? 'Adeudo'));
     const importeBase = Number(row.ImporteBase ?? row.Importe ?? 0);
     const recargos = Number(row.Recargos ?? row.ImporteRecargo ?? 0);
     const total = getAdeudoImporte(row);
@@ -480,18 +480,18 @@ function renderHistorialPagos(rows) {
   }
 
   tbody.innerHTML = rows.map((row, index) => {
-    const descripcion = row.Descripcion ?? row.Concepto ?? '-';
+    const descripcion = escapeHtml(toText(row.Descripcion ?? row.Concepto ?? '-'));
     return `
       <tr class="border-b border-slate-100">
-        <td class="px-3 py-2">${toText(row.Recibo)}</td>
-        <td class="px-3 py-2">${toText(row.CuentaDepto)}</td>
-        <td class="px-3 py-2">${toText(getHistorialNombre(row))}</td>
-        <td class="px-3 py-2">${toText(row.Departamento)}</td>
+        <td class="px-3 py-2">${escapeHtml(toText(row.Recibo))}</td>
+        <td class="px-3 py-2">${escapeHtml(toText(row.CuentaDepto))}</td>
+        <td class="px-3 py-2">${escapeHtml(toText(getHistorialNombre(row)))}</td>
+        <td class="px-3 py-2">${escapeHtml(toText(row.Departamento))}</td>
         <td class="px-3 py-2">${toText(descripcion)}</td>
         <td class="px-3 py-2">${currency(row.Importe)}</td>
         <td class="px-3 py-2">${formatDate(row.FechaPago)}</td>
-        <td class="px-3 py-2">${toText(row.Caja)}</td>
-        <td class="px-3 py-2">${toText(row.Estado)}</td>
+        <td class="px-3 py-2">${escapeHtml(toText(row.Caja))}</td>
+        <td class="px-3 py-2">${escapeHtml(toText(row.Estado))}</td>
         <td class="px-3 py-2">
           <div class="flex gap-2">
             <button class="px-2 py-1 rounded bg-slate-200 text-slate-800" onclick="verDetallePagoHistorial(${index})">Detalle</button>
@@ -525,9 +525,10 @@ function renderPagoDetalleGrid(row) {
     if (key === 'Importe') value = currency(rawValue);
     else if (key.toLowerCase().includes('fecha')) value = formatDate(rawValue);
     else value = toText(rawValue);
+    const safeLabel = escapeHtml(fieldLabelFromKey(key));
     return `
       <div class="rounded-xl border border-slate-200 p-3">
-        <p class="text-xs font-bold uppercase tracking-wide text-slate-500">${fieldLabelFromKey(key)}</p>
+        <p class="text-xs font-bold uppercase tracking-wide text-slate-500">${safeLabel}</p>
         <p class="mt-1 text-sm text-slate-900 break-words">${escapeHtml(value)}</p>
       </div>
     `;

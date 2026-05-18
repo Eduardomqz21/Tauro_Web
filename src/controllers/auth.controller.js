@@ -27,8 +27,7 @@ function serializeAuthCookie(token, req) {
         `tauro_admin_token=${encodeURIComponent(token)}`,
         'Path=/',
         'HttpOnly',
-        'SameSite=Lax',
-        `Max-Age=${parseJwtExpiresInToSeconds(JWT_EXPIRES_IN)}`
+        'SameSite=Lax'
     ];
 
     if (req.secure) {
