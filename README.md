@@ -1,123 +1,130 @@
-# Tauro_Web
-Sistema Web Administrativo – Consulta y Pagos
+<p align="center">
+  <img src="./docs/banner.svg" alt="Tauro Web — Administrative Taxpayer &amp; Payments Portal" width="100%" />
+</p>
 
-![Fondo](public/fondo.png)
+<p align="center">
+  <strong>English</strong> &nbsp;·&nbsp; <a href="./README.es.md">Español</a>
+</p>
 
-##  Estructura del Proyecto
+<p align="center">
+  <img src="https://img.shields.io/badge/Node.js-Express-D4E6DC?style=flat-square&labelColor=23272D&logo=nodedotjs&logoColor=FAF8F5" alt="Node.js + Express" />
+  <img src="https://img.shields.io/badge/Database-SQL_Server_(T--SQL)-D5E6F3?style=flat-square&labelColor=23272D" alt="SQL Server" />
+  <img src="https://img.shields.io/badge/Security-JWT_%2B_Rate_Limit-DCDCF4?style=flat-square&labelColor=23272D&logo=jsonwebtokens&logoColor=FAF8F5" alt="JWT + Rate Limit" />
+  <img src="https://img.shields.io/badge/License-MIT-F4E9CA?style=flat-square&labelColor=23272D" alt="MIT License" />
+</p>
 
-```
+<p align="center">
+  <strong>Tauro Web</strong> is an administrative web portal and REST API for <strong>taxpayer lookup, debt tracking, payment registration, and audit logging</strong> built on Node.js, Express, and Microsoft SQL Server.
+</p>
+
+<p align="center">
+  <img src="./docs/section-divider.svg" alt="" width="100%" />
+</p>
+
+## Key Capabilities
+
+- **Taxpayer Module (`dashboard.html`):** Search taxpayers with mandatory validations, inspect active debts, register payments with synchronized history, and print payment receipts directly from confirmation alerts.
+- **Administration Module (`admin.html`):** Read-only visibility over system users, date-filterable audit logs, and maintenance utilities.
+- **Database Compatibility Repair (`POST /api/db/repair`):** Disables legacy triggers on `PagosSinCuenta`, `Adeudos`, and `Pagos` on outdated SQL Server instances so payment workflows run cleanly.
+- **Test Data Seeding:** Includes `npm run seed:test-data` to populate three test taxpayers (`910001`, `910002`, `910003`) with licenses and payable debts.
+
+<p align="center">
+  <img src="./docs/section-divider.svg" alt="" width="100%" />
+</p>
+
+## Tech Stack
+
+| Layer | Technologies |
+| :--- | :--- |
+| **Frontend** | HTML5, CSS3, Vanilla JavaScript, SweetAlert2 utilities (`swal-utils.js`), interactive tour (`tour.js`) |
+| **Backend / API** | Node.js, Express, `mssql`, JSON Web Tokens (`jsonwebtoken`), `express-rate-limit`, CORS, `dotenv` |
+| **Database** | Microsoft SQL Server (`T-SQL`) |
+
+<p align="center">
+  <img src="./docs/section-divider.svg" alt="" width="100%" />
+</p>
+
+## Quick Start
+
+1. **Install dependencies:**
+   ```bash
+   git clone https://github.com/Eduardomqz21/Tauro_Web.git
+   cd Tauro_Web
+   npm install
+   ```
+
+2. **Configure environment variables** (copy `.env.example` to `.env`):
+   ```env
+   DB_USER=your_user
+   DB_PASSWORD=your_password
+   DB_SERVER=your_server
+   DB_DATABASE=your_database
+   DB_PORT=1433
+   PORT=3000
+   ENFORCE_HTTPS=false
+   DB_ENCRYPT=false
+   DB_TRUST_SERVER_CERTIFICATE=true
+   ```
+
+3. **Load sample test records (optional):**
+   ```bash
+   npm run seed:test-data
+   ```
+
+4. **Start the server:**
+   ```bash
+   npm start       # Production mode
+   npm run dev     # Development mode with nodemon
+   ```
+
+Open **`http://localhost:3000`** in your browser.
+
+<p align="center">
+  <img src="./docs/section-divider.svg" alt="" width="100%" />
+</p>
+
+## API Endpoints
+
+| Method | Endpoint | Description |
+| :---: | :--- | :--- |
+| `GET` | `/health` | Check server status |
+| `GET` | `/db-health` | Verify SQL Server database connectivity |
+| `GET` | `/api/contribuyentes` | Search taxpayers |
+| `GET` | `/api/contribuyentes/:id/adeudos` | Query active debts by taxpayer |
+| `POST` | `/api/contribuyentes/:id/pagos` | Register a debt payment |
+| `GET` | `/api/contribuyentes/historial-pagos` | Query payment history |
+| `POST` | `/api/db/repair` | Disable legacy triggers incompatible with payment flow |
+| `GET` | `/api/admin` | List users (read-only admin view) |
+| `GET` | `/api/admin/auditoria` | Query date-filterable audit logs |
+
+<p align="center">
+  <img src="./docs/section-divider.svg" alt="" width="100%" />
+</p>
+
+## Project Structure & Documentation
+
+```text
 Tauro_Web/
-├── public/                # FRONTEND (Archivos estáticos)
-│   ├── index.html        # Página principal
-│   ├── dashboard.html    # Módulo de contribuyentes
-│   ├── admin.html        # Módulo de administración
-│   ├── dashboard.js      # Lógica de búsqueda, adeudos, pagos e historial
-│   ├── admin.js          # Visualización de usuarios y auditoría
-│   ├── styles.css        # Estilos CSS
-│   └── app.js            # JavaScript del cliente
-│
-├── src/                  #  BACKEND (API REST)
-│   ├── config/           # Configuración
-│   │   └── database.js   # Configuración de BD
-│   ├── controllers/      # Lógica de negocio
-│   │   ├── contribuyentes.controller.js
-│   │   ├── db.controller.js
-│   │   └── health.controller.js
-│   └── routes/           # Rutas de la API
-│       ├── contribuyentes.routes.js
-│       ├── db.routes.js
-│       └── health.routes.js
-│
-├── scripts/              # Utilidades de mantenimiento y seed
-├── package.json          # Dependencias y scripts
-├── server.js             #  Servidor principal
-├── .env                  # Variables de entorno
-└── .env.example          # Ejemplo de configuración
+├── server.js               # Express entry point
+├── package.json            # Dependencies and scripts
+├── .env.example            # SQL Server & server env template
+├── public/                 # Static frontend (index, dashboard, admin, JS & CSS)
+├── src/
+│   ├── config/             # SQL Server connection config (database.js)
+│   ├── controllers/        # Business logic (contribuyentes, db, health)
+│   └── routes/             # REST API route definitions
+├── scripts/                # Maintenance, inspection & test-data seed scripts
+└── docs/                   # Architecture, DB, API, frontend & traceability docs + SVG banners
 ```
 
-## Inicio Rápido
+Additional technical documentation is available in [`docs/indice-maestro.md`](./docs/indice-maestro.md), [`docs/arquitectura.md`](./docs/arquitectura.md), [`docs/api-endpoints.md`](./docs/api-endpoints.md), and [`docs/base-de-datos.md`](./docs/base-de-datos.md).
 
-### 1. Instalar Dependencias
-```bash
-npm install
-```
+## License
 
-### 2. Configurar Variables de Entorno
-Edita el archivo `.env` (puedes tomar como base `.env.example`) con tus credenciales de SQL Server:
-```env
-DB_USER=tu_usuario
-DB_PASSWORD=tu_contraseña
-DB_SERVER=tu_servidor
-DB_DATABASE=tu_base_de_datos
-DB_PORT=1433
-PORT=3000
-ENFORCE_HTTPS=false
-DB_ENCRYPT=false
-DB_TRUST_SERVER_CERTIFICATE=true
-```
+Distributed under the **MIT License** — see [LICENSE](./LICENSE).
 
-### 3. Iniciar el Servidor
-```bash
-npm start          # Modo producción
-npm run dev        # Modo desarrollo con nodemon
-```
+---
 
-### 4. Cargar Datos de Prueba
-```bash
-npm run seed:test-data
-```
-
-Este script crea o actualiza 3 contribuyentes de prueba, sus licencias y adeudos visibles en la app web. Los registros son:
-- `910001` / `PRUEBA UNO` / licencia `9100000001`
-- `910002` / `PRUEBA DOS` / licencia `9100000002`
-- `910003` / `PRUEBA TRES` / licencia `9100000003`
-
-### 5. Abrir en el Navegador
-Accede a: **http://localhost:3000**
-
-### 6. Reparar BD
-En el módulo de contribuyentes existe un botón **Reparar BD**. Este endpoint desactiva los triggers legacy de `PagosSinCuenta`, `Adeudos` y `Pagos` para que el flujo de pagos funcione en equipos con una BD desactualizada o con triggers incompatibles.
-
-### 7. Módulo de Administración
-El módulo de administración vive en `admin.html` y se usa para visualizar usuarios, auditoría del sistema y acciones de mantenimiento. La gestión de usuarios es de solo lectura: no se permite crear ni modificar cuentas desde la UI.
-
-##  Tecnologías
-
-### Frontend
-- **HTML5** - Estructura
-- **CSS3** - Estilos (Gradientes, animaciones)
-- **JavaScript Vanilla** - Interacción con la API
-
-### Backend
-- **Node.js** - Runtime de JavaScript
-- **Express.js** - Framework web
-- **MSSQL** - Cliente para SQL Server
-- **CORS** - Cross-Origin Resource Sharing
-- **dotenv** - Gestión de variables de entorno
-
-##  API Endpoints
-
-- `GET /health` - Verifica el estado del servidor
-- `GET /db-health` - Verifica la conexión a la base de datos
-- `GET /api/contribuyentes` - Buscar contribuyentes
-- `GET /api/contribuyentes/:id/adeudos` - Consultar adeudos por contribuyente
-- `POST /api/contribuyentes/:id/pagos` - Registrar pagos
-- `GET /api/contribuyentes/historial-pagos` - Consultar historial de pagos
-- `POST /api/db/repair` - Reparar compatibilidad de la BD con el flujo de pagos
-- `GET /api/admin` - Listar usuarios del módulo de administración
-- `GET /api/admin/auditoria` - Consultar auditoría filtrable por fecha
-
-##  Características Actuales
-
-- Servidor backend funcional  
-- Página web de prueba con diseño moderno y responsive  
-- Alta de contribuyentes con validaciones obligatorias  
-- Verificación de estado del servidor  
-- Conexión a SQL Server  
-- Pago de adeudos con historial sincronizado  
-- Botón para reparar la BD en equipos desactualizados  
-- Botón de acerca de con créditos  
-- Impresión de recibo desde la alerta de pago  
-- Script para cargar 3 personas test con adeudos pagables  
-- API REST lista para expandir  
-
+<p align="center">
+  <sub>Built by <strong>Eduardo Parra Márquez</strong> (<a href="https://github.com/Eduardomqz21">@Eduardomqz21</a>) · <a href="https://www.lalolab.dev">www.lalolab.dev</a> · <a href="mailto:edy21_@outlook.com">edy21_@outlook.com</a></sub>
+</p>
